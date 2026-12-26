@@ -1,0 +1,382 @@
+/* Onboarding: a white 440 × 360 window, a light
+   two-tone heading, a short line on why, one thing to do, and Back, the step dots and the step's
+   button along the bottom. Buttons are the pill's dark ink; panels are the page's grey fill. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font: 400 var(--text) / 1.4 var(--font-ui);
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.ob {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* The top strip moves the window: there is no title bar. */
+.ob-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+}
+
+.ob-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 52px 36px 0;
+}
+
+.ob-kick {
+  font: 500 var(--text-small) / 1 var(--font-ui);
+  color: var(--ink-2);
+  letter-spacing: 0.02em;
+}
+
+.ob-big {
+  margin: 8px 0 0;
+  font: 300 30px / 1.1 var(--font-ui);
+  letter-spacing: -0.025em;
+}
+
+.ob-big span {
+  color: var(--ink-2);
+}
+
+.ob-why {
+  margin: 10px 0 0;
+  max-width: 340px;
+  color: var(--ink-2);
+}
+
+.ob-fill {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.ob-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 20px 0 24px;
+}
+
+.ob-back {
+  width: 70px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+}
+
+.ob-back:hover {
+  color: var(--ink);
+}
+
+.ob-dots {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.ob-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--separator);
+}
+
+.ob-dots i.past {
+  background: var(--ink-3);
+}
+
+.ob-dots i.on {
+  width: 16px;
+  background: var(--strong);
+}
+
+.ob-btn {
+  height: 30px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--strong);
+  color: var(--on-strong);
+  font: 500 var(--text) / 30px var(--font-ui);
+  white-space: nowrap;
+}
+
+.ob-btn:hover:not(:disabled) {
+  filter: brightness(1.25);
+}
+
+.ob-btn:disabled {
+  background: var(--track);
+  color: var(--ink-3);
+}
+
+.ob-btn.ghost {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.ob-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ob-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
+}
+
+.ob-link:hover {
+  color: var(--ink);
+}
+
+.ob-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.ob-ok::before {
+  content: "✓";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--strong);
+  color: var(--on-strong);
+  font-size: var(--text-small);
+}
+
+.ob-waiting {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.ob-waiting::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--strong);
+  animation: ob-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes ob-breathe {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-waiting::before {
+    animation: none;
+  }
+}
+
+.ob-small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.ob-under {
+  margin-top: 8px;
+}
+
+.ob-problem {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--problem);
+}
+
+/* One line where a step has no room for more; the whole of it shows on hover. */
+.ob-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-panel {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+
+.ob-panel b,
+.ob-rows b {
+  display: block;
+  font-weight: 500;
+}
+
+.ob-quiet {
+  color: var(--ink-2);
+}
+
+.ob-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ob-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.ob-rows {
+  padding: 0;
+}
+
+.ob-rows .ob-row {
+  padding: 10px 14px;
+}
+
+.ob-rows .ob-row + .ob-row {
+  border-top: 1px solid var(--separator);
+}
+
+/* A model's button, bar or tick: one width, so the rows line up. */
+.ob-side {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  width: 96px;
+  height: 30px;
+}
+
+.ob-side .ob-btn {
+  width: 100%;
+  padding: 0;
+}
+
+.ob-side .ob-progress {
+  width: 100%;
+  margin: 0;
+}
+
+.ob-progress {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.ob-progress b {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--strong);
+  transition: width 300ms ease-out;
+}
+
+.ob-key {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  margin: 0 2px;
+  border-radius: 6px;
+  background: var(--fill);
+  box-shadow: inset 0 -1.5px 0 var(--border), 0 0 0 0.5px var(--border);
+  color: var(--ink);
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
+.try-box {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--ink);
+  font: 400 14px / 1.4 var(--font-ui);
+  resize: none;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.try-box:focus {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* Done: the menu bar, with Utter's icon marked in sand. */
+.ob-menubar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* Utter's icon on a sand mark, the pill's paper, so it is found. */
+.ob-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgb(208 193 155 / 0.7);
+}
+
+.ob-icon img {
+  height: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ob-icon img {
+    filter: invert(1);
+  }
+}
+
+:root[data-theme="dark"] .ob-icon img {
+  filter: invert(1);
+}

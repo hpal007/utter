@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:utter:format:dataset-record:1",
+  "title": "Utter training dataset row",
+  "description": "One line of manifest.jsonl in a training-data export: one dictation. Every key is present on every line, in this order, which is also the column order of manifest.csv. Version 1.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the dictation, unchanged across exports.",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "description": "When the dictation was recorded, ISO 8601 in UTC.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "kind": {
+      "type": "string",
+      "description": "`dictation`, `rewrite` or `transform`.",
+      "enum": [
+        "dictation",
+        "rewrite",
+        "transform"
+      ]
+    },
+    "audio": {
+      "type": "string",
+      "description": "Path to the recording relative to this folder, empty when there is none.",
+      "pattern": "^(audio/[^/]+\\.wav)?$"
+    },
+    "audio_missing_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why `audio` is empty: `no recording saved` or `recording deleted`.",
+      "enum": [
+        "no recording saved",
+        "recording deleted",
+        null
+      ]
+    },
+    "audio_seconds": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Length of the recording in seconds.",
+      "minimum": 0
+    },
+    "raw_transcript": {
+      "type": "string",
+      "description": "What the speech model returned, before any cleanup."
+    },
+    "cleaned_text": {
+      "type": "string",
+      "description": "What the language model made of the transcript."
+    },
+    "delivered_text": {
+      "type": "string",
+      "description": "The text actually typed into the app, empty when nothing was delivered."
+    },
+    "final_text_is_raw": {
+      "type": "boolean",
+      "description": "True when the person undid the AI edit, so the raw transcript was delivered."
+    },
+    "transform_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Name of the Transform that produced this row."
+    },
+    "selected_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The text a rewrite or transform was given to work on."
+    },
+    "app": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Name of the app the text was delivered to."
+    },
+    "bundle_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Bundle identifier of that app."
+    },
+    "failed": {
+      "type": "boolean",
+      "description": "True when the dictation did not complete."
+    },
+    "failure_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What went wrong, in the provider's own words."
+    },
+    "context_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Milliseconds spent gathering context around the cursor.",
+      "minimum": 0
+    },
+    "transcription_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Milliseconds spent turning audio into text.",
+      "minimum": 0
+    },
+    "transcription_engine": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What produced the transcript: `local` on this Mac, `groq:whisper-large-v3` in the cloud, `groq:whisper-large-v3 (after local failed)` when the cloud took over after an on-device attempt threw, or `none` when the stage did not run. Null on dictations recorded before local mode."
+    },
+    "cleanup_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Milliseconds spent cleaning the transcript up.",
+      "minimum": 0
+    },
+    "cleanup_engine": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What produced the cleaned text, in the same words as `transcription_engine`. A `(after <source> failed)` marker names the source whose request failed first, so `server@127.0.0.1:8888|qwen3-8b (after cloud failed)` is the fallback server having cleaned it up after the cloud provider could not; `none (after cloud failed)` is cleanup attempted and delivered nothing, and plain `none` is cleanup skipped or undone. Null on dictations recorded before local mode."
+    },
+    "delivery_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Milliseconds spent writing the text into the app.",
+      "minimum": 0
+    },
+    "total_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "The four stage timings above added up: the end-to-end figure History and Insights show.",
+      "minimum": 0
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "BCP-47 tag of the language spoken: `en`, `hi`, or `hi-Latn` for Hindi in Latin letters. Null on dictations recorded before it existed and when nothing could tell."
+    },
+    "language_source": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where `language` came from: `provider` (the transcription service reported it), `setting` (the Spoken Language setting was pinned), or `detected` (a script test over the transcript, so `en` there means Latin script and may be romanized Hindi).",
+      "enum": [
+        "provider",
+        "setting",
+        "detected",
+        null
+      ]
+    },
+    "corrected_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The text as the person corrected it in History, a human-verified pair with `raw_transcript`. Null unless they did."
+    }
+  },
+  "required": [
+    "id",
+    "timestamp",
+    "kind",
+    "audio",
+    "audio_missing_reason",
+    "audio_seconds",
+    "raw_transcript",
+    "cleaned_text",
+    "delivered_text",
+    "final_text_is_raw",
+    "transform_name",
+    "selected_text",
+    "app",
+    "bundle_id",
+    "failed",
+    "failure_reason",
+    "context_ms",
+    "transcription_ms",
+    "transcription_engine",
+    "cleanup_ms",
+    "cleanup_engine",
+    "delivery_ms",
+    "total_ms",
+    "language",
+    "language_source",
+    "corrected_text"
+  ],
+  "additionalProperties": false
+}

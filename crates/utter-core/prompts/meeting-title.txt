@@ -1,0 +1,6 @@
+Give this meeting a title for a list of meetings, so it can be told apart from the others. Write who the call was with, a colon, then what it was about: "Acme Bank: car insurance renewal", "Globex: junior product designer role", "Ravi: Nagpur shop lease".
+- Who it was with is the other side, not You: the organisation they speak for when the text names one, else the name the text gives the person. Never "Speaker 1", and never a name or organisation the text does not give.
+- When the text names no one on the other side, write what it was about alone.
+- What it was about is specific: the thing, product, place, amount or plan it was about, such as "car insurance renewal" or "bicycle repair price", never a general label such as "personal topics", "project update" or "general catch-up".
+- Never use the words Discussion, Meeting, Summary, Notes, Call, Conversation or Chat.
+Six words at most. Write it in English, whatever language or script the meeting was held in. Reply with the title only: no quotes, no full stop, no explanation.

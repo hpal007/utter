@@ -1,0 +1,48 @@
+[package]
+name = "utter-app"
+description = "Dictation and meeting transcription for macOS and Windows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "utter_app"
+
+[build-dependencies]
+tauri-build = { workspace = true }
+
+[dependencies]
+hound = { workspace = true }
+utter-common = { workspace = true, features = ["specta"] }
+utter-core = { workspace = true }
+utter-engines = { workspace = true }
+utter-platform = { workspace = true }
+reqwest = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true }
+specta-typescript = { workspace = true }
+tauri = { workspace = true }
+tauri-plugin-single-instance = { workspace = true }
+tauri-plugin-dialog = { workspace = true }
+tauri-specta = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-nspanel = { workspace = true }
+
+[dev-dependencies]
+# The schema checker shared with utter-core's tests.
+regex = { workspace = true }
+# Tauri's mock app, for the config-folder test (`tests/config_dir.rs`).
+tauri = { workspace = true, features = ["test"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,1 @@
+Join every "## Q&A" section into one "## Q&A" section, last. Keep in "## Q&A" only points where someone asked a question, and leave out a line saying that no questions were asked.

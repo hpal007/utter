@@ -1,0 +1,275 @@
+/* The overlay's and the window's tokens (frontend.md, "Design tokens"): the only place a colour
+   or font is written. One set after Llama.app's menu (Llama-macOS, MIT: `Theme.swift`): ink at
+   three weights, a faint fill under the pointer, hairlines, and the system's colours for what a
+   mark says. The overlay's black pill has its own palette, in Overlay.css.
+   Light sits on :root; dark repeats under the system's preference (unless Light is chosen) and
+   under Dark. */
+:root {
+  color-scheme: light dark;
+
+  /* Ink: words, then secondary words and clocks, then what is out of reach; an icon's tint. */
+  --ink: rgb(0 0 0 / 0.85);
+  --ink-2: rgb(0 0 0 / 0.45);
+  --ink-3: rgb(0 0 0 / 0.32);
+  --icon: rgb(0 0 0 / 0.65);
+
+  /* A row under the pointer, the line between groups, and an outline (chips, small buttons, the
+     panel's edge). */
+  --hover: rgb(0 0 0 / 0.06);
+  --separator: rgb(0 0 0 / 0.1);
+  --border: rgb(0 0 0 / 0.15);
+  /* A segmented control's or a switch's track and its thumb; an icon's round well. */
+  --track: rgb(0 0 0 / 0.08);
+  --thumb: #ffffff;
+  --well: rgb(0 0 0 / 0.06);
+
+  /* What a mark says: ready, recording, wants a look, went wrong, and a link or the choice. */
+  --ok: #248a3d;
+  --rec: #ff3b30;
+  --attention: #e07b00;
+  --problem: #ff383c;
+  --link: #007aff;
+  /* Words and a thumb on a coloured fill. */
+  --on-colour: #ffffff;
+
+  /* Opaque grounds: a sheet over the window, the window's page, and a group of rows on it. The
+     drop shadow under a sheet. */
+  --ground: #f6f6f6;
+  --page: #ffffff;
+  /* A group of rows on the page. */
+  --box: #ffffff;
+  --shadow: rgb(0 0 0 / 0.18);
+
+  /* The overlay's pill and its edge and shadow; a dark button on it (a call offer's Record) and
+     the words on that button. */
+  --pill: #ffffff;
+  --pill-edge: rgb(0 0 0 / 0.15);
+  --pill-shadow: rgb(0 0 0 / 0.25);
+  --strong: #1a1a1a;
+  --on-strong: #ffffff;
+
+  /* A sheet or dialog over the window, the scrim under it, and a row picked in a list. */
+  --sheet: #ffffff;
+  --scrim: rgb(0 0 0 / 0.25);
+  --selected: rgb(0 0 0 / 0.07);
+  /* Settings' fills and outlined fields, a switch when off, the segment picked, a small grey chip,
+     and a check's dot when it passes or fails. */
+  --fill: #f4f4f5;
+  --field: #ffffff;
+  --field-line: #dadadc;
+  --switch-off: #d4d4d7;
+  --seg-on: #ffffff;
+  --chip: #e9e9eb;
+  --done: #4e7d3a;
+  --failed: #e5484d;
+  /* Words cleanup put in, highlighted. */
+  --inserted: #dcebd3;
+  /* The papers at the top of Meetings: the calls after the next, the last call (and your notes on
+     the live page) and the week; the words and today's bar on them, the other days' bars (and the
+     line over the notes' field), and their shadow. */
+  --paper-after: #df9f76;
+  --paper-last: #d0c19b;
+  --paper-week: #97b8e0;
+  --on-paper: #141926;
+  --paper-bar: rgb(20 25 38 / 0.38);
+  --paper-shadow: rgb(16 21 40 / 0.75);
+
+  /* The system font, and its rounded cut for the clock. */
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont,
+    "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Type: primary 13, secondary 11. */
+  --text: 13px;
+  --text-small: 11px;
+
+  /* Shape: a row's corners and padding. */
+  --radius-row: 6px;
+  --row-pad: 5px 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: rgb(255 255 255 / 0.85);
+    --ink-2: rgb(255 255 255 / 0.45);
+    --ink-3: rgb(255 255 255 / 0.32);
+    --icon: rgb(255 255 255 / 0.65);
+    --hover: rgb(255 255 255 / 0.11);
+    --separator: rgb(255 255 255 / 0.15);
+    --border: rgb(255 255 255 / 0.25);
+    --track: rgb(255 255 255 / 0.075);
+    --thumb: rgb(255 255 255 / 0.25);
+    --well: rgb(255 255 255 / 0.1);
+    --ok: #30d158;
+    --rec: #ff453a;
+    --attention: #ff9f0a;
+    --problem: #ff4245;
+    --link: #0a84ff;
+    --ground: #2b2b2d;
+    --page: #1f1f1f;
+    --box: rgb(255 255 255 / 0.04);
+    --shadow: rgb(0 0 0 / 0.5);
+    --pill: #2c2c2e;
+    --pill-edge: rgb(255 255 255 / 0.14);
+    --pill-shadow: rgb(0 0 0 / 0.6);
+    --strong: #ececec;
+    --on-strong: #1a1a1a;
+    --sheet: #262628;
+    --scrim: rgb(0 0 0 / 0.45);
+    --selected: rgb(255 255 255 / 0.09);
+    --fill: #2e2e31;
+    --field: #343437;
+    --field-line: #45454a;
+    --switch-off: #4a4a4e;
+    --seg-on: #45454a;
+    --chip: #3a3a3e;
+    --done: #8bb874;
+    --failed: #e5484d;
+    --inserted: rgb(139 184 116 / 0.22);
+    --paper-after: #cf9069;
+    --paper-last: #bfb08a;
+    --paper-week: #86a7d0;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ink: rgb(255 255 255 / 0.85);
+  --ink-2: rgb(255 255 255 / 0.45);
+  --ink-3: rgb(255 255 255 / 0.32);
+  --icon: rgb(255 255 255 / 0.65);
+  --hover: rgb(255 255 255 / 0.11);
+  --separator: rgb(255 255 255 / 0.15);
+  --border: rgb(255 255 255 / 0.25);
+  --track: rgb(255 255 255 / 0.075);
+  --thumb: rgb(255 255 255 / 0.25);
+  --well: rgb(255 255 255 / 0.1);
+  --ok: #30d158;
+  --rec: #ff453a;
+  --attention: #ff9f0a;
+  --problem: #ff4245;
+  --link: #0a84ff;
+  --ground: #2b2b2d;
+  --page: #1f1f1f;
+  --box: rgb(255 255 255 / 0.04);
+  --shadow: rgb(0 0 0 / 0.5);
+  --pill: #2c2c2e;
+  --pill-edge: rgb(255 255 255 / 0.14);
+  --pill-shadow: rgb(0 0 0 / 0.6);
+  --strong: #ececec;
+  --on-strong: #1a1a1a;
+  --sheet: #262628;
+  --scrim: rgb(0 0 0 / 0.45);
+  --selected: rgb(255 255 255 / 0.09);
+  --fill: #2e2e31;
+  --field: #343437;
+  --field-line: #45454a;
+  --switch-off: #4a4a4e;
+  --seg-on: #45454a;
+  --chip: #3a3a3e;
+  --done: #8bb874;
+  --failed: #e5484d;
+  --inserted: rgb(139 184 116 / 0.22);
+  --paper-after: #cf9069;
+  --paper-last: #bfb08a;
+  --paper-week: #86a7d0;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 400 var(--text) / 1.38 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The window (`main.html`, `data-surface="window"`): solid greys
+   for its words, secondary words and what is out of reach, its icons, hairlines, outlines,
+   fills and chips, instead of the alpha inks the overlay keeps. Its text is
+   drawn with the system's smoothing. */
+:root[data-surface="window"] {
+  --ink: #1a1a1a;
+  --ink-2: #666666;
+  --ink-3: #9a9a9a;
+  --icon: #3c3c3c;
+  --hover: rgb(0 0 0 / 0.045);
+  --separator: #e5e5e7;
+  --border: #dadadc;
+  --fill: #f4f4f5;
+  --chip: #e4e4e6;
+  /* A page's outlined button. */
+  --btn: #ffffff;
+  --scrim: rgb(0 0 0 / 0.22);
+  /* Said in small words here, so dark enough to read on white (4.5:1). */
+  --attention: #a85800;
+  --problem: #d70015;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-surface="window"]:not([data-theme="light"]) {
+    --ink: #ececec;
+    --ink-2: #a1a1a1;
+    --ink-3: #8a8a8a;
+    --icon: #cfcfcf;
+    --hover: rgb(255 255 255 / 0.06);
+    --separator: #333336;
+    --border: #3f3f42;
+    --fill: #2a2a2c;
+    --chip: #36363a;
+    --btn: #2c2c2e;
+    --scrim: rgb(0 0 0 / 0.5);
+    --attention: #ff9f0a;
+    --problem: #ff4245;
+  }
+}
+
+:root[data-surface="window"][data-theme="dark"] {
+  --ink: #ececec;
+  --ink-2: #a1a1a1;
+  --ink-3: #8a8a8a;
+  --icon: #cfcfcf;
+  --hover: rgb(255 255 255 / 0.06);
+  --separator: #333336;
+  --border: #3f3f42;
+  --fill: #2a2a2c;
+  --chip: #36363a;
+  --btn: #2c2c2e;
+  --scrim: rgb(0 0 0 / 0.5);
+  --attention: #ff9f0a;
+  --problem: #ff4245;
+}
+
+:root[data-surface="window"] body {
+  -webkit-font-smoothing: auto;
+}
+
+/* The ⌥S note pop-up (`note.html`, `data-surface="note"`): the same solid greys
+   for its words, secondary words, what is out of reach and its icons, and its edge as a 0.14
+   hairline. Its text is drawn with the system's smoothing. */
+:root[data-surface="note"] {
+  --ink: #1a1a1a;
+  --ink-2: #666666;
+  --ink-3: #9a9a9a;
+  --icon: #3c3c3c;
+  --border: rgb(0 0 0 / 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-surface="note"]:not([data-theme="light"]) {
+    --ink: #ececec;
+    --ink-2: #a1a1a1;
+    --ink-3: #8a8a8a;
+    --icon: #cfcfcf;
+    --border: rgb(255 255 255 / 0.14);
+  }
+}
+
+:root[data-surface="note"][data-theme="dark"] {
+  --ink: #ececec;
+  --ink-2: #a1a1a1;
+  --ink-3: #8a8a8a;
+  --icon: #cfcfcf;
+  --border: rgb(255 255 255 / 0.14);
+}
+
+:root[data-surface="note"] body {
+  -webkit-font-smoothing: auto;
+}

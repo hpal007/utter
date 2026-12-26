@@ -1,0 +1,104 @@
+[workspace]
+members = ["crates/*", "src-tauri"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/hpal007/utter"
+authors = ["Harishchandra Pal"]
+
+# Every version from reference/guides/stack.md, once. A change here changes
+# its ref in reference/sources.toml in the same commit.
+[workspace.dependencies]
+utter-core = { path = "crates/utter-core" }
+utter-platform = { path = "crates/utter-platform" }
+utter-engines = { path = "crates/utter-engines" }
+utter-common = { path = "crates/utter-common" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+regex = "1.13.2"
+unicode-segmentation = "1.14.0"
+unicode-normalization = "0.1.26"
+insta = "1.49.0"
+cpal = "0.18.2"
+rubato = "5.1.0"
+rtrb = "0.4.1"
+hound = "3.5.1"
+# Builds the AEC3 shim (native/webrtc-aec) in utter-engines' build script.
+cc = "=1.14.0"
+handy-keys = "0.3.6"
+objc2 = "0.6.5"
+objc2-foundation = "0.3.2"
+objc2-app-kit = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVCaptureDevice", "AVMediaFormat"] }
+dispatch2 = "0.3.1"
+block2 = "0.6.2"
+# The calendar's coming events for the Meeting page.
+objc2-event-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "EKCalendar", "EKCalendarItem", "EKEvent", "EKEventStore", "EKObject", "EKParticipant", "EKTypes"] }
+# The macOS process tap and aggregate device (meetings' far side); cpal already uses 0.3.2.
+objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware", "HostTime", "objc2", "objc2-foundation", "objc2-core-audio-types"] }
+objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
+windows = "0.101.0"
+# Windows process loopback (meetings' far side).
+wasapi = "=0.28.0"
+libc = "0.2.191"
+sherpa-onnx = "2.0.3"
+# Nemotron 3 Diarization: ONNX Runtime from Rust, on the copy sherpa-onnx links (alternative-backend).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "tracing", "alternative-backend"] }
+# The diarizer's log-mel front end; rubato already brings it.
+realfft = "3.5.1"
+# native-tls: SChannel on Windows, Security.framework on macOS; rustls's default aws-lc needs NASM on Windows.
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "native-tls", "http2", "system-proxy"] }
+sha2 = "0.11.3"
+bzip2 = "0.6.1"
+tar = "0.4.47"
+tauri-nspanel = "2.1.1"
+specta = "=2.0.0-rc.29"
+specta-typescript = "0.0.16"
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+tauri = { version = "2.13.1", features = ["macos-private-api", "protocol-asset", "tray-icon"] }
+tauri-build = { version = "2.8.1", features = [] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-dialog = "2.9.0"
+# API keys in the macOS Keychain and Windows Credential Manager (v1 feature, the default).
+keyring = "=4.2.0"
+# settings.toml: read with toml, written with toml_edit so comments and order survive.
+toml = "=1.2.3"
+toml_edit = "=0.25.21"
+# The socket between `utter` and the app, blocking, no tokio.
+interprocess = "=2.4.11"
+# The SDDL string for the Windows pipe's security descriptor, interprocess's own string type.
+widestring = "1.2.1"
+# The config folder by the rule Tauri's `app_config_dir` uses, for `utter` without Tauri.
+dirs = "7.0.0"
+# `utter`'s arguments, and its help wrapped to the terminal.
+clap = { version = "=4.6.10", features = ["derive", "wrap_help"] }
+# The columns a character takes, for `utter`'s plain output.
+unicode-width = "0.2.3"
+# History in SQLite, built from its bundled source so Windows needs no system SQLite.
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "warn"
+dbg_macro = "deny"
+print_stdout = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
+# No debug info for other crates: 2 GB of a clean 5.5 GB test build.
+debug = false

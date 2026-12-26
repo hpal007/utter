@@ -1,0 +1,22 @@
+{
+  "about": "Counts: named counts kept across launches for the Debug page. `record` applies each {key, by} in order and returns the counts by key; `sorted` lists the keys largest first, ties by name.",
+  "record": [
+    {
+      "name": "counts and adds",
+      "input": { "records": [{ "key": "a" }, { "key": "a" }, { "key": "b", "by": 3 }] },
+      "expected": { "a": 2, "b": 3 }
+    },
+    {
+      "name": "nothing recorded",
+      "input": { "records": [] },
+      "expected": {}
+    }
+  ],
+  "sorted": [
+    {
+      "name": "largest first, ties by name",
+      "input": { "byKey": { "b": 2, "a": 2, "c": 5 } },
+      "expected": ["c", "a", "b"]
+    }
+  ]
+}

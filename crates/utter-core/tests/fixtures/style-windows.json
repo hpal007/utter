@@ -1,0 +1,13 @@
+{
+  "about": "Windows apps: `category` is the kind of app for a Windows app identifier, the lower-cased executable name; case and surrounding whitespace do not matter.",
+  "category": [
+    { "name": "Teams", "input": "ms-teams.exe", "expected": "work" },
+    { "name": "Teams in another case", "input": " MS-Teams.EXE ", "expected": "work" },
+    { "name": "the new Outlook", "input": "olk.exe", "expected": "email" },
+    { "name": "WhatsApp", "input": "whatsapp.exe", "expected": "personal" },
+    { "name": "Windows Terminal", "input": "windowsterminal.exe", "expected": "coding" },
+    { "name": "VS Code", "input": "code.exe", "expected": "coding" },
+    { "name": "Notepad", "input": "notepad.exe", "expected": "other" },
+    { "name": "Chrome", "input": "chrome.exe", "expected": "other" }
+  ]
+}

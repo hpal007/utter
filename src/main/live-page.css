@@ -1,0 +1,422 @@
+/* The page of the meeting recording (live-page.ts): its heading, the transcript as it is said,
+   and beside it the day's note over your notes. The heading, Stop and the paper are drawn as the
+   top of Meetings is (meetings-top.css). */
+.meeting-page:has(> .live-page) {
+  padding: 0;
+}
+
+.live-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--t-read);
+}
+
+.live-head {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 32px 20px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.live-say {
+  flex: 1;
+  min-width: 0;
+}
+
+.live-head .day-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 36px;
+  line-height: 1.15;
+}
+
+.live-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-clock {
+  flex: none;
+}
+
+.live-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: var(--t-section);
+}
+
+.live-state.problem {
+  color: var(--problem);
+}
+
+.live-head button.live-stop {
+  flex: none;
+  margin: 0;
+}
+
+.live-stop i {
+  border-radius: 2px;
+}
+
+.meters {
+  display: flex;
+  gap: 18px;
+}
+
+.meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 18px;
+  color: var(--icon);
+}
+
+.meter.them {
+  color: var(--ink-2);
+}
+
+.meter-label {
+  align-self: center;
+  margin-right: 4px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.meter i {
+  width: 3px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.live-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 36px;
+  padding: 0 32px;
+}
+
+.live-transcript {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 20px;
+}
+
+.live-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--separator);
+  border-radius: var(--r-card);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+}
+
+.live-warning .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+}
+
+/* The scrollbar runs in the gap at the right, clear of the times. */
+.live-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  margin-right: -16px;
+}
+
+.live-lines {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 16px 16px 0;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Few lines stand at the foot, where the next ones come. */
+.live-turn:first-child {
+  margin-top: auto;
+}
+
+.live-turn {
+  flex: none;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 62ch) 1fr;
+  gap: 12px;
+  align-items: baseline;
+  margin-top: 16px;
+  line-height: 1.5;
+}
+
+.live-turn.same {
+  margin-top: 5px;
+}
+
+.live-turn p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.live-turn .unseen {
+  opacity: 0;
+}
+
+.live-turn .who {
+  overflow: hidden;
+  font-size: var(--t-ui);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-turn .at {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.live-empty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 21px;
+  font-weight: 300;
+  letter-spacing: -0.012em;
+}
+
+button.live-jump {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--strong);
+  box-shadow: 0 2px 8px var(--shadow);
+  color: var(--on-strong);
+  font: 500 var(--t-small) / 1 var(--font-ui);
+  transform: translateX(-50%);
+}
+
+button.live-jump[hidden] {
+  display: none;
+}
+
+/* An answer to a question asked about the call, above the Ask field. */
+.live-answer {
+  flex: none;
+  max-height: 40%;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--separator);
+  border-radius: var(--r-card);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.live-answer p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.live-answer-q {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.live-answer-q span {
+  flex: 1;
+}
+
+.live-ask {
+  flex: none;
+  display: flex;
+  margin-top: 4px;
+  padding: 11px 14px;
+  border-radius: var(--r-card);
+  background: var(--fill);
+}
+
+.live-ask:focus-within {
+  outline: 2px solid var(--ink-3);
+  outline-offset: -1px;
+}
+
+.live-ask .note-field::placeholder {
+  color: var(--ink-2);
+}
+
+.live-side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 20px;
+}
+
+/* The day's note, plain on the page here. */
+.live-side .home-note {
+  min-height: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+}
+
+/* Your notes: a paper standing on the window's bottom line. */
+.live-notes {
+  display: flex;
+  flex-direction: column;
+  min-height: min(320px, 100%);
+  margin-top: auto;
+  padding: 16px 18px 0;
+  background: var(--paper-last);
+  font-size: var(--t-read);
+  line-height: 1.45;
+}
+
+.live-notes h3 {
+  font-size: var(--t-ui);
+}
+
+.live-notes ul {
+  flex: 1;
+  min-height: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.live-notes li {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.live-notes .at {
+  display: block;
+  font-size: var(--t-tiny);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-notes-empty {
+  flex: 1;
+  margin: 14px 0 0;
+  font-size: 18px;
+  font-weight: 300;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+}
+
+.live-write {
+  flex: none;
+  display: flex;
+  margin: 0 -18px;
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--paper-bar);
+}
+
+.live-write:focus-within {
+  box-shadow: inset 0 2px 0 var(--on-paper);
+}
+
+.live-write .note-field {
+  color: var(--on-paper);
+}
+
+.live-write .note-field::placeholder {
+  color: var(--on-paper);
+  opacity: 0.72;
+}
+
+/* Beside a call's own window: the notes under the transcript, and no day's note. */
+@media (max-width: 820px) {
+  .live-head {
+    padding: 16px 20px 14px;
+  }
+
+  .live-head .day-title {
+    font-size: 26px;
+  }
+
+  .live-body {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0 20px;
+  }
+
+  .live-transcript {
+    padding-bottom: 14px;
+  }
+
+  .live-turn {
+    grid-template-columns: 60px minmax(0, 1fr) auto;
+  }
+
+  .live-empty {
+    font-size: 18px;
+  }
+
+  .live-side {
+    padding: 0;
+  }
+
+  .live-side .home-note {
+    display: none;
+  }
+
+  .live-notes {
+    min-height: 0;
+    max-height: 190px;
+    padding-top: 12px;
+  }
+
+  .live-notes ul {
+    margin-top: 8px;
+  }
+
+  .live-notes li {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: baseline;
+    margin-bottom: 6px;
+  }
+
+  .live-notes-empty {
+    margin: 8px 0 12px;
+    font-size: var(--t-read);
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+}

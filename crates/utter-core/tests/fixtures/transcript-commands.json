@@ -1,0 +1,65 @@
+{
+  "about": "TranscriptCommands: the spoken command a dictation may end with. `parse` trims the transcript and takes off a trailing end-phrase (`sendPhrase`, checked first) or, when `pressEnter` is on, a trailing \"press enter\"; `pressEnter` in the result says Return follows the paste.",
+  "parse": [
+    {
+      "name": "press enter at the end",
+      "input": { "transcript": "Hello there press enter", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "Hello there", "pressEnter": true }
+    },
+    {
+      "name": "press enter after a comma, with a full stop",
+      "input": { "transcript": "Hello there, press enter.", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "Hello there", "pressEnter": true }
+    },
+    {
+      "name": "press enter on its own line",
+      "input": { "transcript": "line one\npress enter", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "line one", "pressEnter": true }
+    },
+    {
+      "name": "only the command, any case",
+      "input": { "transcript": "Press   ENTER!!", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "", "pressEnter": true }
+    },
+    {
+      "name": "the command switched off",
+      "input": { "transcript": "Hello there press enter", "pressEnter": false, "sendPhrase": null },
+      "expected": { "transcript": "Hello there press enter", "pressEnter": false }
+    },
+    {
+      "name": "press enter mid-sentence is words",
+      "input": { "transcript": "please press enter to continue", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "please press enter to continue", "pressEnter": false }
+    },
+    {
+      "name": "a word ending in press is not the command",
+      "input": { "transcript": "I want to impress enter", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "I want to impress enter", "pressEnter": false }
+    },
+    {
+      "name": "no command, trimmed",
+      "input": { "transcript": "  hello world \n", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "hello world", "pressEnter": false }
+    },
+    {
+      "name": "the end-phrase",
+      "input": { "transcript": "see you at five send it", "pressEnter": true, "sendPhrase": "send it" },
+      "expected": { "transcript": "see you at five", "pressEnter": true }
+    },
+    {
+      "name": "the end-phrase with press enter off",
+      "input": { "transcript": "see you at five, send it.", "pressEnter": false, "sendPhrase": "send it" },
+      "expected": { "transcript": "see you at five", "pressEnter": true }
+    },
+    {
+      "name": "no end-phrase set",
+      "input": { "transcript": "see you at five send it", "pressEnter": true, "sendPhrase": null },
+      "expected": { "transcript": "see you at five send it", "pressEnter": false }
+    },
+    {
+      "name": "press enter after the end-phrase",
+      "input": { "transcript": "send it press enter", "pressEnter": true, "sendPhrase": "send it" },
+      "expected": { "transcript": "send it", "pressEnter": true }
+    }
+  ]
+}

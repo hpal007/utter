@@ -1,0 +1,42 @@
+[package]
+name = "utter-common"
+description = "Code shared by the Utter app and the `utter` command: the settings file, where the app keeps its files, and the socket between them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+# The app's webviews read Settings and the socket's requests through tauri-specta; `utter` does
+# not need it.
+specta = ["dep:specta", "dep:specta-typescript"]
+
+[dependencies]
+dirs = { workspace = true }
+interprocess = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true, optional = true }
+# Only for `unknown`, the TypeScript type of a reply's free-form JSON.
+specta-typescript = { workspace = true, optional = true }
+toml = { workspace = true }
+toml_edit = { workspace = true }
+tracing = { workspace = true }
+utter-core = { workspace = true }
+
+# The socket's folder on macOS (`paths.rs`); terminal echo and signals on any Unix
+# (`console.rs`).
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+widestring = { workspace = true }
+# A key typed into `utter key set` is not echoed on a Windows console (`console.rs`); a rotated
+# log is told by its file index (`log.rs`).
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console"] }
+
+[lints]
+workspace = true

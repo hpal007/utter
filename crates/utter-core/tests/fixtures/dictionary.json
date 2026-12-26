@@ -1,0 +1,14 @@
+{
+  "about": "Dictionary entries. `legacyVocabulary` splits an old comma, semicolon or newline list into boost words, trimmed and deduplicated case-insensitively.",
+  "legacyVocabulary": [
+    {
+      "name": "mixed separators and a duplicate",
+      "input": " Aysha, VS Code;Telaara\ntelaara , ",
+      "expected": [
+        "Aysha",
+        "VS Code",
+        "Telaara"
+      ]
+    }
+  ]
+}

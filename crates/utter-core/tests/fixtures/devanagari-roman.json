@@ -1,0 +1,80 @@
+{
+  "about": "DevanagariRoman.roman: Devanagari read as Roman letters by a fixed table, for search. A consonant carries an inherent a unless a vowel sign, a virama or the end of a word (after another vowel) takes it, so an inherent a inside a word stays (इमली is imali, not imli; the sounds-like key makes the two meet); anusvara and chandrabindu are n, visarga is h, a nukta changes the sound, danda is a full stop, digits are digits. Everything else passes through.",
+  "roman": [
+    {
+      "name": "ho gaya",
+      "input": "हो गया",
+      "expected": "ho gaya"
+    },
+    {
+      "name": "a final inherent a is silent",
+      "input": "राम कल",
+      "expected": "ram kal"
+    },
+    {
+      "name": "a one-letter word keeps its a",
+      "input": "न",
+      "expected": "na"
+    },
+    {
+      "name": "vowel signs",
+      "input": "मुझे",
+      "expected": "mujhe"
+    },
+    {
+      "name": "a conjunct through virama",
+      "input": "प्रिया",
+      "expected": "priya"
+    },
+    {
+      "name": "anusvara and visarga",
+      "input": "हिंदी दुःख",
+      "expected": "hindi duhkh"
+    },
+    {
+      "name": "independent vowels",
+      "input": "आम इमली ऊपर",
+      "expected": "am imali upar"
+    },
+    {
+      "name": "ai and au",
+      "input": "है और",
+      "expected": "hai aur"
+    },
+    {
+      "name": "a nukta",
+      "input": "ज़रूर फ़ोन",
+      "expected": "zarur fon"
+    },
+    {
+      "name": "a combining nukta",
+      "input": "ज़रूर",
+      "expected": "zarur"
+    },
+    {
+      "name": "English in Devanagari",
+      "input": "वन थाउजेंड",
+      "expected": "van thaujend"
+    },
+    {
+      "name": "digits and a danda",
+      "input": "१२३।",
+      "expected": "123."
+    },
+    {
+      "name": "Roman passes through",
+      "input": "kal ho gaya",
+      "expected": "kal ho gaya"
+    },
+    {
+      "name": "mixed",
+      "input": "kal हो गया tha",
+      "expected": "kal ho gaya tha"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "expected": ""
+    }
+  ]
+}

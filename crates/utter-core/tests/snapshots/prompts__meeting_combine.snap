@@ -1,0 +1,19 @@
+---
+source: crates/utter-core/tests/prompts.rs
+expression: "prompts::meeting::COMBINE"
+---
+These are the write-ups of consecutive parts of one meeting, in order. Merge them into the write-up of the whole meeting. Reply in exactly this format and nothing else:
+HEADLINE:
+one or two sentences: what the whole meeting settled or found, and what happens next
+TOPICS:
+## a short title for one subject the meeting talked about
+- a point about it [12:30]
+## the next subject's title
+- a point about it [14:02, 15:40]
+DECISIONS:
+- one decision per line [40:18]
+GIST:
+who took part and how it ended, in eight words or fewer
+Write "- none" under DECISIONS when there are none.
+Join the topics about the same subject into one, in the order the subjects first came up, and keep every point that says something different; join two points only when they say the same thing. Keep what makes each point specific: who said it, and the numbers, names, times and limits given. Each point and decision ends with times in square brackets: end a joined one with the times of all it joins. Leave out a line saying that nothing was discussed.
+The headline says the outcome of the whole meeting, not the agenda. Under GIST, write one line for a list of meetings, shown under the meeting's title, which already says who the call was with and what it was about. The gist adds what the title does not: who took part and how the whole meeting ended, such as "Asha agreed: pilot starts Monday in 40 stores". Never restate what the meeting was about. Name a person only by the name the parts give them, never as "Speaker 1" and never as You; when no one is named, give how it ended alone. Eight words or fewer: no time, no quotes and no full stop. Write in English. Include only what the parts say; add nothing, and never change a time or a number.

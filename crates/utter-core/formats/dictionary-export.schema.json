@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:utter:format:dictionary-export:2",
+  "title": "Utter dictionary export",
+  "description": "The file the dictionary is exported to and imported from: the dictionary's entries and the snippets. Written pretty-printed with sorted keys. The schema describes what a writer writes; a reader ignores keys it does not know, and skips an entry with no word, a replacement with nothing to write and a snippet with no trigger. Import merges by word (entries) and by trigger (snippets), compared trimmed, single-spaced and lowercased: a match is updated, anything else is added. Version 2: an entry carries every way it was heard; a version 1 file, with one `observedSource`, still imports.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "description": "The format version. A reader refuses a file with a version newer than it knows.",
+      "enum": [
+        2
+      ]
+    },
+    "entries": {
+      "type": "array",
+      "description": "The dictionary's entries.",
+      "items": {
+        "type": "object",
+        "description": "One entry. A reader needs only `word`, `kind` and `source`: a missing `id` is made up, a missing `updatedAt` is the time of import, a missing `useCount` is 0.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The entry's UUID.",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+          },
+          "word": {
+            "type": "string",
+            "description": "What is heard: the word to boost, or the phrase to replace.",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "description": "`boost` spells a word this way in transcription; `replacement` rewrites `word` to `write` after it.",
+            "enum": [
+              "boost",
+              "replacement"
+            ]
+          },
+          "write": {
+            "type": "string",
+            "description": "What a replacement writes. Absent for a boost."
+          },
+          "source": {
+            "type": "string",
+            "description": "`manual` when added by hand, `learned` when the app learned it.",
+            "enum": [
+              "manual",
+              "learned"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the entry last changed: ISO 8601 with a time zone, `Z` or an offset, and optional fractional seconds. Utter writes UTC in whole seconds.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "useCount": {
+            "type": "integer",
+            "description": "How many dictations the entry changed or biased.",
+            "minimum": 0
+          },
+          "lastUsed": {
+            "type": "string",
+            "description": "When it last did, as `updatedAt`. Absent when never used.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "heardForms": {
+            "type": "array",
+            "description": "Every way the transcriber wrote this word before it was corrected to it, first learned first, with how often. Absent for a word added by hand or seen on screen. Never sent to a model.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "form": {
+                  "type": "string",
+                  "description": "What was heard.",
+                  "minLength": 1
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many corrections pointed from this form at the word.",
+                  "minimum": 1
+                },
+                "lastHeard": {
+                  "type": "string",
+                  "description": "When it was last heard, as `updatedAt`. Absent when unknown.",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+                }
+              },
+              "required": [
+                "form",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "word",
+          "kind",
+          "source",
+          "updatedAt",
+          "useCount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "snippets": {
+      "type": "array",
+      "description": "The snippets.",
+      "items": {
+        "type": "object",
+        "description": "One snippet: a spoken trigger and the text it expands to. A reader needs all three keys.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The snippet's UUID.",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+          },
+          "command": {
+            "type": "string",
+            "description": "The trigger, as spoken.",
+            "minLength": 1
+          },
+          "payload": {
+            "type": "string",
+            "description": "The text delivered in its place, verbatim."
+          }
+        },
+        "required": [
+          "id",
+          "command",
+          "payload"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "entries",
+    "snippets"
+  ],
+  "additionalProperties": false
+}

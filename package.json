@@ -1,0 +1,26 @@
+{
+  "name": "utter",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Dictation and meeting transcription for macOS and Windows, built with Rust and Tauri.",
+  "license": "MIT OR Apache-2.0",
+  "repository": "github:hpal007/utter",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run --passWithNoTests",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2",
+    "vite": "8.4.3",
+    "vitest": "5.1.2"
+  }
+}

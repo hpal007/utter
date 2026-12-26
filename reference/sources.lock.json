@@ -1,0 +1,326 @@
+{
+  "arboard": {
+    "repo": "1Password/arboard",
+    "ref": "v3.6.1",
+    "commit": "a3750c79a5d63f3987317e03c412b7d9dffdc2af",
+    "pinned": "2026-10-12"
+  },
+  "cargo-book": {
+    "repo": "rust-lang/cargo",
+    "ref": "master",
+    "commit": "377340976b3fafadb61a78ef192665518f085c57",
+    "pinned": "2026-10-14"
+  },
+  "cc-rs": {
+    "repo": "rust-lang/cc-rs",
+    "ref": "cc-v1.14.0",
+    "commit": "5935be10609d2bbd2ad19da8d7bea6efffd12e32",
+    "pinned": "2026-12-15"
+  },
+  "clap": {
+    "repo": "clap-rs/clap",
+    "ref": "v4.6.10",
+    "commit": "54fac10c7b2287eed9eff478105f86dc69aaf0a4",
+    "pinned": "2026-11-30"
+  },
+  "cpal": {
+    "repo": "RustAudio/cpal",
+    "ref": "v0.18.2",
+    "commit": "e1612d5d98152f8dc2a62e1b51ef7cbf4f7f26b7",
+    "pinned": "2026-10-12"
+  },
+  "enigo": {
+    "repo": "enigo-rs/enigo",
+    "ref": "v0.6.1",
+    "commit": "b297a14e807abdf818b7809a70b445ade4fc5897",
+    "pinned": "2026-10-12"
+  },
+  "global-hotkey": {
+    "repo": "tauri-apps/global-hotkey",
+    "ref": "global-hotkey-v0.8.0",
+    "commit": "2a620bf3852008b568f6d36c2baedcc3dd0822f2",
+    "pinned": "2026-10-12"
+  },
+  "handy": {
+    "repo": "cjpais/Handy",
+    "ref": "v0.9.8",
+    "commit": "14f6f0d31cb22a4268acfbddba3052820fd0a06e",
+    "pinned": "2026-10-12"
+  },
+  "handy-keys": {
+    "repo": "handy-computer/handy-keys",
+    "ref": "ac7ffc34a5b69a829634328e48dbde9aa127b593",
+    "commit": "ac7ffc34a5b69a829634328e48dbde9aa127b593",
+    "pinned": "2026-12-15"
+  },
+  "hf-hub": {
+    "repo": "huggingface/hf-hub",
+    "ref": "main",
+    "commit": "473de9430b0fbc544fb1d91102180eb713f8dc87",
+    "pinned": "2026-10-12"
+  },
+  "hound": {
+    "repo": "ruuda/hound",
+    "ref": "v3.5.1",
+    "commit": "2cddb275183a6146c0dff2c758ff936d00147af1",
+    "pinned": "2026-10-12"
+  },
+  "insta": {
+    "repo": "mitsuhiko/insta",
+    "ref": "1.49.0",
+    "commit": "5df39ceafc8a47f82ec9953aaba12072d316adc8",
+    "pinned": "2026-10-29"
+  },
+  "interprocess": {
+    "repo": "kotauskas/interprocess",
+    "ref": "2.4.11",
+    "commit": "a2302b4798cbf239dd94b039b0f79865e87cd4be",
+    "pinned": "2026-12-15"
+  },
+  "keyring-rs": {
+    "repo": "open-source-cooperative/keyring-rs",
+    "ref": "v4.2.0",
+    "commit": "d18b5c89a0a4e9192eebac82a508a1607378ea15",
+    "pinned": "2026-10-12"
+  },
+  "llama-cpp": {
+    "repo": "ggml-org/llama.cpp",
+    "ref": "b12774",
+    "commit": "171527522610996f5f0acf12334e185156ca8f44",
+    "pinned": "2026-11-30"
+  },
+  "objc2": {
+    "repo": "madsmtm/objc2",
+    "ref": "main",
+    "commit": "d634d98df5947d410a718c79b505333b6cd08bdc",
+    "pinned": "2026-10-14"
+  },
+  "onnxruntime-docs": {
+    "repo": "microsoft/onnxruntime",
+    "ref": "gh-pages",
+    "commit": "00c4bbe53902f552b5e11c142b33d505b42e11b3",
+    "pinned": "2026-10-14"
+  },
+  "ort": {
+    "repo": "pykeio/ort",
+    "ref": "v2.0.0-rc.15",
+    "commit": "5c564c58507f35fa4adc387a79fce1016e73956b",
+    "pinned": "2026-11-14"
+  },
+  "rdev": {
+    "repo": "rustdesk-org/rdev",
+    "ref": "master",
+    "commit": "0904f23ce496e255461a98848b85c11fa5a62eab",
+    "pinned": "2026-10-12"
+  },
+  "realfft": {
+    "repo": "HEnquist/realfft",
+    "ref": "v3.5.1",
+    "commit": "44f36c40413629566566f3165e92ad20ebb0beed",
+    "pinned": "2026-10-29"
+  },
+  "reqwest": {
+    "repo": "seanmonstar/reqwest",
+    "ref": "v0.13.5",
+    "commit": "de55373434f07f42926599dbb5a88550d8e55112",
+    "pinned": "2026-10-12"
+  },
+  "rubato": {
+    "repo": "HEnquist/rubato",
+    "ref": "v5.1.0",
+    "commit": "f8711e2252a419a8f61d5dfe378c9f0da6b2ba7e",
+    "pinned": "2026-11-14"
+  },
+  "rusqlite": {
+    "repo": "rusqlite/rusqlite",
+    "ref": "v0.44.0",
+    "commit": "2bf39cdd95c32d5eb83dd98acda531ac9acbd1b4",
+    "pinned": "2026-12-15"
+  },
+  "rust-api-guidelines": {
+    "repo": "rust-lang/api-guidelines",
+    "ref": "master",
+    "commit": "97a0969cb07fe4cabb0eed8a56234053f47d83dc",
+    "pinned": "2026-10-12"
+  },
+  "rust-async-book": {
+    "repo": "rust-lang/async-book",
+    "ref": "master",
+    "commit": "43891cedf954e991657ba97c2e3ba743d97827ce",
+    "pinned": "2026-10-12"
+  },
+  "rust-book": {
+    "repo": "rust-lang/book",
+    "ref": "main",
+    "commit": "1500248d8f230566e4ec9f27fcbb8fe9e2898ab1",
+    "pinned": "2026-10-12"
+  },
+  "rust-by-example": {
+    "repo": "rust-lang/rust-by-example",
+    "ref": "master",
+    "commit": "dcc14f912bf8790792a2df082eddc82ab2539229",
+    "pinned": "2026-10-12"
+  },
+  "rust-edition-guide": {
+    "repo": "rust-lang/edition-guide",
+    "ref": "master",
+    "commit": "ab8544aeed7b792984366aa122ac19bd47ad9a2f",
+    "pinned": "2026-10-12"
+  },
+  "rust-nomicon": {
+    "repo": "rust-lang/nomicon",
+    "ref": "master",
+    "commit": "46fc44214afcd159be175c8ee62887cad04f615d",
+    "pinned": "2026-10-12"
+  },
+  "rust-reference": {
+    "repo": "rust-lang/reference",
+    "ref": "master",
+    "commit": "2dafab96d919d6ab2884488e970bf95610ff83eb",
+    "pinned": "2026-10-14"
+  },
+  "serde-docs": {
+    "repo": "serde-rs/serde-rs.github.io",
+    "ref": "master",
+    "commit": "c4a897bc01fb358075ddd1f6235ed54081e88b84",
+    "pinned": "2026-10-12"
+  },
+  "sherpa-docs": {
+    "repo": "k2-fsa/sherpa",
+    "ref": "master",
+    "commit": "c02f72ca1540163a54019e845127fa52d5de175b",
+    "pinned": "2026-10-12"
+  },
+  "sherpa-onnx": {
+    "repo": "k2-fsa/sherpa-onnx",
+    "ref": "v2.0.3",
+    "commit": "38016c6e0622e90bf417c35e8b47e0eb805af417",
+    "pinned": "2026-11-30"
+  },
+  "silero-vad": {
+    "repo": "snakers4/silero-vad",
+    "ref": "v6.2.3",
+    "commit": "5cd7945676eb32225748052e2e6a0580e4686a08",
+    "pinned": "2026-10-12"
+  },
+  "tauri": {
+    "repo": "tauri-apps/tauri",
+    "ref": "tauri-v2.13.1",
+    "commit": "e8a798648533627cda58889c09ec970a47e56dc8",
+    "pinned": "2026-12-15"
+  },
+  "tauri-docs": {
+    "repo": "tauri-apps/tauri-docs",
+    "ref": "v2",
+    "commit": "4b74da68aede87a6acb410812911ffd7cd0d9bdc",
+    "pinned": "2026-10-14"
+  },
+  "tauri-nspanel": {
+    "repo": "ahkohd/tauri-nspanel",
+    "ref": "v2.1.1",
+    "commit": "ef6e3090a6083c653955ca0b6e7f6c6ae1453d40",
+    "pinned": "2026-10-29"
+  },
+  "tauri-plugin-macos-permissions": {
+    "repo": "ayangweb/tauri-plugin-macos-permissions",
+    "ref": "v2.3.0",
+    "commit": "2021a4c246844f02e37759b95f699343635b9b61",
+    "pinned": "2026-10-12"
+  },
+  "tauri-plugins": {
+    "repo": "tauri-apps/plugins-workspace",
+    "ref": "v2",
+    "commit": "e469f01d8c2f8bd65dd7f61cd56691323eeefd3e",
+    "pinned": "2026-12-15"
+  },
+  "tauri-specta": {
+    "repo": "specta-rs/tauri-specta",
+    "ref": "v2.0.0-rc.30",
+    "commit": "5b60f00167204723d4b46a62efcd58eab0aa68b2",
+    "pinned": "2026-12-15"
+  },
+  "tokio-docs": {
+    "repo": "tokio-rs/website",
+    "ref": "master",
+    "commit": "7024518b5df165bca6f9e88fc483731ebefbbf8b",
+    "pinned": "2026-10-12"
+  },
+  "toml": {
+    "repo": "toml-rs/toml",
+    "ref": "toml-v1.2.3",
+    "commit": "23bd8f1290ba88362568a322c21725986a67d37e",
+    "pinned": "2026-11-30"
+  },
+  "toml-edit": {
+    "repo": "toml-rs/toml",
+    "ref": "23bd8f1290ba88362568a322c21725986a67d37e",
+    "commit": "23bd8f1290ba88362568a322c21725986a67d37e",
+    "pinned": "2026-11-30"
+  },
+  "typescript-handbook": {
+    "repo": "microsoft/TypeScript-Website",
+    "ref": "v2",
+    "commit": "5cba2a5c364d1b27e941f04dd4eac10d61bedf02",
+    "pinned": "2026-10-14"
+  },
+  "uiautomation-rs": {
+    "repo": "leexgone/uiautomation-rs",
+    "ref": "main",
+    "commit": "bcabe14f9750d85e5ce98be3b3d344f7c8c03ca8",
+    "pinned": "2026-10-12"
+  },
+  "vite-docs": {
+    "repo": "vitejs/vite",
+    "ref": "v8.4.3",
+    "commit": "412beba8e32b3815dc34e9c8c02443d390774ab0",
+    "pinned": "2026-12-15"
+  },
+  "wasapi-rs": {
+    "repo": "HEnquist/wasapi-rs",
+    "ref": "v0.28.0",
+    "commit": "a89d958d323202d8928bedd3c74d8751617a523b",
+    "pinned": "2026-11-30"
+  },
+  "webrtc-audio-processing": {
+    "repo": "tonarino/webrtc-audio-processing",
+    "ref": "v2.1.0",
+    "commit": "c14d7af1760baff83e8210fee336a0cae0faaa7d",
+    "pinned": "2026-10-12"
+  },
+  "widestring": {
+    "repo": "VoidStarKat/widestring-rs",
+    "ref": "v1.2.1",
+    "commit": "66dcd7c05ed7de790a1ab0d340b7f4b8b550aed7",
+    "pinned": "2026-10-14"
+  },
+  "win32-api-ref": {
+    "repo": "MicrosoftDocs/sdk-api",
+    "ref": "docs",
+    "commit": "656e9656bfaef34dd29cd7ee9e1146aec17e924c",
+    "pinned": "2026-10-12"
+  },
+  "win32-docs": {
+    "repo": "MicrosoftDocs/win32",
+    "ref": "docs",
+    "commit": "ca8274decead49403d70ceeed4af8d4ca74eaf11",
+    "pinned": "2026-10-12"
+  },
+  "windows-classic-samples-loopback": {
+    "repo": "microsoft/Windows-classic-samples",
+    "ref": "main",
+    "commit": "434f6002bdf9cf9829406c3ff2b33387982d6168",
+    "pinned": "2026-10-12"
+  },
+  "windows-rs": {
+    "repo": "microsoft/windows-rs",
+    "ref": "101",
+    "commit": "ac9f713f12ba61f08ad93636c7b5d602988b8320",
+    "pinned": "2026-12-15"
+  },
+  "x-win": {
+    "repo": "miniben-90/x-win",
+    "ref": "cc5234cef661f4d61c8f7ff7d5dcde25539dc3d5",
+    "commit": "cc5234cef661f4d61c8f7ff7d5dcde25539dc3d5",
+    "pinned": "2026-10-12"
+  }
+}

@@ -1,0 +1,5 @@
+---
+source: crates/utter-core/tests/prompts.rs
+expression: "prompts::SNIPPET_MARKER_NOTE"
+---
+Keep every [[S1]], [[S2]]… marker exactly as written and exactly where it is. They are placeholders, not words.

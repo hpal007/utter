@@ -1,0 +1,168 @@
+{
+  "about": "CorrectionWatch.step: the watch for a correction, read by read. `steps` feeds each read in order with whether a plain Return was seen since the last one, and lists the action after each: `keepWatching:<reason>`, `learn:<settling>:<phrases>` or `end:<reason>`. A read is `found` (the dictation, with `candidates` of `phrase` and `observedSource`), `otherText`, `empty`, `noTarget`, `movedAway` or `stop:<reason>`. The watch ends at a learn or an end.",
+  "steps": [
+    {
+      "name": "a correction seen in two reads is learned",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [] },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "keepWatching:noCorrectionInWindow", "learn:secondRead:Telaara"]
+    },
+    {
+      "name": "a correction seen once and then sent with Return is learned",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] },
+          { "read": "empty", "sawReturn": true }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "learn:send:Telaara"]
+    },
+    {
+      "name": "a correction seen once and then the field emptied is learned",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [{ "phrase": "Priya", "observedSource": "Pria" }] },
+          { "read": "noTarget" }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "learn:send:Priya"]
+    },
+    {
+      "name": "sent unchanged ends as sent",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [] },
+          { "read": "empty", "sawReturn": true }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "end:sent"]
+    },
+    {
+      "name": "sent before the first read ends as sent, not as no text",
+      "input": {
+        "reads": [
+          { "read": "empty", "sawReturn": true }
+        ]
+      },
+      "expected": ["end:sent"]
+    },
+    {
+      "name": "emptied without a Return after a sighting ends as emptied",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [] },
+          { "read": "empty" }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "end:fieldEmptied"]
+    },
+    {
+      "name": "nothing to read and no Return is still no text",
+      "input": {
+        "reads": [
+          { "read": "empty" },
+          { "read": "noTarget" }
+        ]
+      },
+      "expected": ["keepWatching:targetExposesNoText", "keepWatching:targetExposesNoText"]
+    },
+    {
+      "name": "a Return that leaves the dictation in place is a newline",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [] },
+          { "read": "found", "candidates": [], "sawReturn": true },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] }
+        ]
+      },
+      "expected": [
+        "keepWatching:noCorrectionInWindow",
+        "keepWatching:noCorrectionInWindow",
+        "keepWatching:noCorrectionInWindow",
+        "learn:secondRead:Telaara"
+      ]
+    },
+    {
+      "name": "other text after a Return is a send",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [] },
+          { "read": "otherText", "sawReturn": true }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "end:sent"]
+    },
+    {
+      "name": "other text without a Return keeps watching",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [] },
+          { "read": "otherText" }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "keepWatching:noCorrectionInWindow"]
+    },
+    {
+      "name": "other text after a Return before any sighting keeps watching",
+      "input": {
+        "reads": [
+          { "read": "otherText", "sawReturn": true }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow"]
+    },
+    {
+      "name": "moving away forgets a correction seen once",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] },
+          { "read": "movedAway", "sawReturn": true },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] }
+        ]
+      },
+      "expected": [
+        "keepWatching:noCorrectionInWindow",
+        "keepWatching:movedAway",
+        "keepWatching:noCorrectionInWindow",
+        "learn:secondRead:Telaara"
+      ]
+    },
+    {
+      "name": "a changed correction waits for its own second read",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [{ "phrase": "Telar", "observedSource": "Telara" }] },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] },
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "keepWatching:noCorrectionInWindow", "learn:secondRead:Telaara"]
+    },
+    {
+      "name": "a password field stops the watch",
+      "input": {
+        "reads": [
+          { "read": "stop:secureField" }
+        ]
+      },
+      "expected": ["end:secureField"]
+    },
+    {
+      "name": "a newer dictation stops the watch",
+      "input": {
+        "reads": [
+          { "read": "found", "candidates": [{ "phrase": "Telaara", "observedSource": "Telara" }] },
+          { "read": "stop:supersededByDictation" }
+        ]
+      },
+      "expected": ["keepWatching:noCorrectionInWindow", "end:supersededByDictation"]
+    }
+  ]
+}

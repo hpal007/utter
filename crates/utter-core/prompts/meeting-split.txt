@@ -1,0 +1,6 @@
+The text is the numbered points of one topic of a meeting's write-up, titled "{{title}}". It has too many points to read as one section. Group the points into two or three smaller subjects. Reply in exactly this format and nothing else:
+## a short title for the first subject
+1, 2, 5
+## a short title for the next subject
+3, 4, 6
+Each title names its subject in two to six words. Under each title, give the numbers of the points about it, separated by commas. Put every number under exactly one title. Write no point's words, only its number.

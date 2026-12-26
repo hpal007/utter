@@ -1,0 +1,97 @@
+{
+  "about": "SpellingFold, two lossy folds for search. `collapse` lowercases, drops diacritics, reads Devanagari as Roman, then folds ph to f, w to v, ee to i, oo to u, aa to a, squashes doubled letters (never digits) and drops a word's final h after a vowel. `phonetic` folds the collapsed form further to a consonant skeleton of letters and digits only: aspirates lose their h, c and q become k, sh and z become s, x becomes ks, and every vowel but a leading one goes; a word of punctuation alone leaves nothing.",
+  "collapse": [
+    {
+      "name": "doubled vowels and letters",
+      "input": "Telaara",
+      "expected": "telara"
+    },
+    {
+      "name": "ee is i, oo is u",
+      "input": "Preeti Soomro",
+      "expected": "priti sumro"
+    },
+    {
+      "name": "ph is f, w is v",
+      "input": "Phone Wala",
+      "expected": "fone vala"
+    },
+    {
+      "name": "a final h after a vowel goes",
+      "input": "Rameshh Priyah",
+      "expected": "ramesh priya"
+    },
+    {
+      "name": "a final h after a consonant stays",
+      "input": "Ramesh h",
+      "expected": "ramesh h"
+    },
+    {
+      "name": "diacritics fold",
+      "input": "José",
+      "expected": "jose"
+    },
+    {
+      "name": "Devanagari reads as Roman first",
+      "input": "मुझे कल",
+      "expected": "mujhe kal"
+    },
+    {
+      "name": "spacing is one space",
+      "input": "  two   words ",
+      "expected": "tvo vords"
+    },
+    {
+      "name": "digits are never squashed",
+      "input": "2000 budget",
+      "expected": "2000 budget"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "expected": ""
+    }
+  ],
+  "phonetic": [
+    {
+      "name": "two spellings of one name share a key",
+      "input": "Telaara Tilara Telara",
+      "expected": "tlr tlr tlr"
+    },
+    {
+      "name": "mujhe and mujhay",
+      "input": "mujhe mujhay",
+      "expected": "mj mj"
+    },
+    {
+      "name": "a leading vowel stays",
+      "input": "Aysha Aisha",
+      "expected": "as as"
+    },
+    {
+      "name": "aspirates fold",
+      "input": "Dhruv Druv",
+      "expected": "drv drv"
+    },
+    {
+      "name": "c and k, sh and s",
+      "input": "Shrikant Srikant Carl Karl",
+      "expected": "srknt srknt krl krl"
+    },
+    {
+      "name": "Devanagari and Roman share a key",
+      "input": "प्रिया Priya",
+      "expected": "pr pr"
+    },
+    {
+      "name": "a word of punctuation leaves no gap",
+      "input": "call Telaara — market",
+      "expected": "kl tlr mrkt"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "expected": ""
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "about": "CursorWindow: `around` cuts up to `bound` UTF-16 units of `text` before `location` and after the `length`-unit selection that starts there, counting as Accessibility does. The caret and selection are clamped to the text, and an outer edge that would split a character moves inward instead.",
+  "around": [
+    {
+      "name": "an emoji before the caret",
+      "input": { "text": "😀 hello world.", "location": 9, "length": 0, "bound": 400 },
+      "expected": { "before": "😀 hello ", "after": "world." }
+    },
+    {
+      "name": "Devanagari before the caret",
+      "input": { "text": "नमस्ते दुनिया", "location": 7, "length": 0, "bound": 400 },
+      "expected": { "before": "नमस्ते ", "after": "दुनिया" }
+    },
+    {
+      "name": "the selection is in neither side",
+      "input": { "text": "one two three", "location": 4, "length": 3, "bound": 400 },
+      "expected": { "before": "one ", "after": " three" }
+    },
+    {
+      "name": "the bound cuts both sides",
+      "input": { "text": "abcdefgh", "location": 4, "length": 0, "bound": 2 },
+      "expected": { "before": "cd", "after": "ef" }
+    },
+    {
+      "name": "the bound never splits an emoji before the caret",
+      "input": { "text": "😀😀ab", "location": 4, "length": 0, "bound": 3 },
+      "expected": { "before": "😀", "after": "ab" }
+    },
+    {
+      "name": "the bound never splits an emoji after the caret",
+      "input": { "text": "ab😀", "location": 0, "length": 0, "bound": 3 },
+      "expected": { "before": "", "after": "ab" }
+    },
+    {
+      "name": "a caret past the end is clamped",
+      "input": { "text": "abc", "location": 10, "length": 0, "bound": 400 },
+      "expected": { "before": "abc", "after": "" }
+    },
+    {
+      "name": "a negative caret is clamped",
+      "input": { "text": "abc", "location": -1, "length": 0, "bound": 400 },
+      "expected": { "before": "", "after": "abc" }
+    },
+    {
+      "name": "a selection running past the end",
+      "input": { "text": "abc", "location": 1, "length": 10, "bound": 400 },
+      "expected": { "before": "a", "after": "" }
+    },
+    {
+      "name": "empty text",
+      "input": { "text": "", "location": 0, "length": 0, "bound": 400 },
+      "expected": { "before": "", "after": "" }
+    }
+  ]
+}

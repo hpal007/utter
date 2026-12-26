@@ -1,0 +1,77 @@
+{
+  "about": "EditVector: how much of a dictation was changed, as token counts. `describe` gives a vector's stored form and derived numbers; `parse` reads the stored form back, null when it is not one.",
+  "describe": [
+    {
+      "name": "a mixed edit",
+      "input": {
+        "matched": 12,
+        "substituted": 2,
+        "deleted": 1,
+        "inserted": 3
+      },
+      "expected": {
+        "deliveredTokens": 15,
+        "editedFraction": 0.4,
+        "isUntouched": false,
+        "serialized": "m12 s2 d1 i3"
+      }
+    },
+    {
+      "name": "untouched",
+      "input": {
+        "matched": 4,
+        "substituted": 0,
+        "deleted": 0,
+        "inserted": 0
+      },
+      "expected": {
+        "deliveredTokens": 4,
+        "editedFraction": 0,
+        "isUntouched": true,
+        "serialized": "m4 s0 d0 i0"
+      }
+    },
+    {
+      "name": "nothing delivered",
+      "input": {
+        "matched": 0,
+        "substituted": 0,
+        "deleted": 0,
+        "inserted": 0
+      },
+      "expected": {
+        "deliveredTokens": 0,
+        "editedFraction": 0,
+        "isUntouched": true,
+        "serialized": "m0 s0 d0 i0"
+      }
+    }
+  ],
+  "parse": [
+    {
+      "name": "all four counts",
+      "input": "m12 s2 d1 i3",
+      "expected": {
+        "deleted": 1,
+        "inserted": 3,
+        "matched": 12,
+        "substituted": 2
+      }
+    },
+    {
+      "name": "a count missing",
+      "input": "m1 s2",
+      "expected": null
+    },
+    {
+      "name": "a negative count",
+      "input": "m1 s2 d-1 i0",
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "expected": null
+    }
+  ]
+}

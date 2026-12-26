@@ -1,0 +1,55 @@
+{
+  "about": "DeliveryReadback.judge: what the field held after the paste against what was written. `atRange` is the text where the paste should be when the app answers by range; `wholeValue` the field's whole value when only that could be read. Neither readable is unverified, and so is a field that answers with no text or only whitespace, which shows nothing about where the paste went.",
+  "judge": [
+    {
+      "name": "the range holds the text",
+      "input": { "written": "Hello there. ", "atRange": "Hello there. " },
+      "expected": "landed"
+    },
+    {
+      "name": "the app dropped the trailing space",
+      "input": { "written": "Hello there. ", "atRange": "Hello there." },
+      "expected": "landed"
+    },
+    {
+      "name": "the range holds something else",
+      "input": { "written": "Hello there. ", "atRange": "Hello the" },
+      "expected": "mismatched"
+    },
+    {
+      "name": "only the whole value could be read, and it has the text",
+      "input": { "written": "kal milte hain", "wholeValue": "ok, kal milte hain" },
+      "expected": "landed"
+    },
+    {
+      "name": "only the whole value could be read, and the text is not in it",
+      "input": { "written": "kal milte hain", "wholeValue": "ok" },
+      "expected": "mismatched"
+    },
+    {
+      "name": "the field could not be read",
+      "input": { "written": "anything" },
+      "expected": "unverified"
+    },
+    {
+      "name": "the range wins over the whole value",
+      "input": { "written": "one", "atRange": "two", "wholeValue": "one two" },
+      "expected": "mismatched"
+    },
+    {
+      "name": "the range answers with no text, as a field that hides its text does",
+      "input": { "written": "Hello there. ", "atRange": "" },
+      "expected": "unverified"
+    },
+    {
+      "name": "the whole value is only a newline, as an empty chat box reads",
+      "input": { "written": "Hello there. ", "wholeValue": "\n" },
+      "expected": "unverified"
+    },
+    {
+      "name": "an empty range answer falls back to the whole value",
+      "input": { "written": "one", "atRange": "", "wholeValue": "one two" },
+      "expected": "landed"
+    }
+  ]
+}

@@ -1,0 +1,387 @@
+{
+  "about": "Meetings written up by tests/meeting_notes.rs. Synthetic, written the way Nemotron 3.5 in Detect transcribes a call: Hindi in Devanagari, English mostly in Roman letters and sometimes in Devanagari. `turns` are [label, seconds, text], label 0 being you; `speakers` names labels; `notes` are [seconds or null, text] as typed. A fact is a list of alternatives, matched without case; `+` joins words an alternative needs together. `facts` are looked for in the title, summary and action items, `actions` in the action items only, `filled` in each typed note as filled in, and `avoid` must appear nowhere (a goodbye taken for a point, or a number misread once).",
+  "cases": [
+    {
+      "name": "standup",
+      "speakers": { "1": "Priya", "2": "Rahul" },
+      "turns": [
+        [0, 0, "Good morning everyone, चलो जल्दी से standup करते हैं। Priya, तुम्हारा क्या status है?"],
+        [1, 6, "हाँ, मैंने login API का काम कल finish कर दिया था। आज मैं payment वाले module पर काम करूँगी, लेकिन staging server कल रात से down है, तो testing नहीं हो पा रही।"],
+        [0, 21, "ओके, staging का issue कौन देख रहा है?"],
+        [2, 25, "मैं देख लूँगा। डिस्क फुल हो गई है शायद, मैं आज लंच से पहले ठीक कर दूँगा।"],
+        [0, 33, "Perfect. Rahul, तुम्हारा अपना काम?"],
+        [2, 37, "मैं notification service का पी आर raise कर चुका हूँ, बस review बाकी है। अगर कोई आज review कर दे तो Thursday तक merge हो जाएगा।"],
+        [0, 50, "ठीक है, मैं आज शाम तक review कर दूँगा। और release हम Friday को ही करेंगे, कोई change नहीं।"],
+        [1, 60, "ओके, फिर मैं Thursday तक payment module testing के लिए दे दूँगी।"],
+        [0, 67, "Great, thanks everyone, चलो बाय।"]
+      ],
+      "notes": [
+        [30, "staging down - Rahul"],
+        [55, "PR review aaj shaam"]
+      ],
+      "facts": [["login"], ["staging"], ["Friday"], ["notification"]],
+      "actions": [["Rahul+staging", "Rahul+server"], ["review"], ["Priya+payment"]],
+      "filled": [[["Rahul"], ["staging"]], [["review"], ["evening", "today"]]],
+      "avoid": ["farewell", "goodbye", "good morning", "greet", "in hindi"]
+    },
+    {
+      "name": "client discount",
+      "turns": [
+        [1, 0, "देखिए, आपका quotation हमें मिल गया है, लेकिन rate थोड़ा ज़्यादा लग रहा है। हम पाँच सौ यूनिट्स का ऑर्डर देना चाहते हैं।"],
+        [0, 11, "जी sir, पाँच सौ units पर हम दस परसेंट discount दे सकते हैं।"],
+        [1, 17, "दस परसेंट कम है। दूसरे vendor पंद्रह परसेंट दे रहे हैं। अगर आप पंद्रह कर दें तो हम आज ही PO भेज देंगे।"],
+        [0, 28, "पंद्रह तो मुश्किल है sir, मैं बारह परसेंट तक जा सकता हूँ, और delivery दस दिन में करवा दूँगा।"],
+        [1, 37, "बारह परसेंट चलेगा अगर freight आप लोग bear करें।"],
+        [0, 42, "ओके, फ्रेट हम bear कर लेंगे। तो final हुआ बारह परसेंट discount, freight हमारी तरफ़ से, delivery दस दिन में।"],
+        [1, 52, "हाँ ठीक है। आप revised quotation Monday तक email कर दीजिए, फिर हम PO release कर देंगे।"],
+        [0, 60, "जी बिल्कुल, मैं Monday सुबह तक भेज दूँगा। Payment terms वही thirty days रहेंगे?"],
+        [1, 68, "हाँ, thirty days credit."]
+      ],
+      "facts": [["500", "five hundred"], ["12%", "12 percent", "twelve percent", "12 per cent"], ["freight"], ["10 days", "ten days", "10-day", "ten-day"], ["30 days", "thirty days", "30-day", "thirty-day"]],
+      "actions": [["quotation+Monday", "quote+Monday"]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "hiring",
+      "speakers": { "1": "Kavita" },
+      "turns": [
+        [1, 0, "Sneha Iyer का पहला round कल हुआ था, technical panel का feedback काफी अच्छा है।"],
+        [0, 8, "हाँ मैंने भी देखा, system design में थोड़ी weak थी लेकिन coding बहुत strong है।"],
+        [1, 16, "उनकी current CTC चौदह लाख है और expectation अठारह लाख की है। Notice period साठ दिन का है, लेकिन बोल रही थीं कि buyout हो सकता है।"],
+        [0, 30, "अठारह थोड़ा ज़्यादा है, हम सोलह से सत्रह तक जा सकते हैं। Second round मेरे साथ रख दो, Thursday को चार बजे।"],
+        [1, 42, "ठीक है, मैं Thursday चार बजे का invite भेज देती हूँ। और reference check भी शुरू कर दूँ?"],
+        [0, 50, "हाँ, शुरू कर दो। और offer से पहले मुझे एक बार budget approval लेना पड़ेगा finance से।"]
+      ],
+      "notes": [[45, "2nd round Thu 4pm"]],
+      "facts": [["Sneha"], ["18 lakh", "18 LPA", "1.8 million", "18,00,000", "1.8 crore"], ["60 days", "60-day", "sixty days", "sixty-day"], ["16", "17", "sixteen", "seventeen"]],
+      "actions": [["Thursday+invite", "Thursday+schedule", "Kavita+Thursday"], ["reference"], ["budget", "approval"]],
+      "filled": [[["Thursday", "Thu"], ["4"]]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "wedding planning",
+      "speakers": { "1": "Mama ji" },
+      "turns": [
+        [1, 0, "देखो बेटा, Jaipur वाला venue मैंने देख लिया है, ढाई सौ लोगों के लिए perfect है, और उनका rent तीन लाख है दो दिन का।"],
+        [0, 12, "तीन लाख ठीक है मामा जी। कुल budget हमने बारह लाख रखा था, उसमें आ जाएगा।"],
+        [1, 20, "Caterer से भी बात की है, वो प्रति plate आठ सौ रुपये माँग रहा है, और पचास हज़ार advance चाहिए इस हफ़्ते।"],
+        [0, 31, "आठ सौ थोड़ा ज़्यादा है, सात सौ में बात करके देखिए। Advance मैं शुक्रवार तक transfer कर दूँगा।"],
+        [2, 41, "और guests के रुकने के लिए hotel भी book करना है, कम से कम बीस rooms चाहिए।"],
+        [0, 49, "Hotel मैं online देख लेता हूँ, कल तक book कर दूँगा।"],
+        [1, 55, "ठीक है, date पक्की है ना, बारह दिसंबर?"],
+        [0, 60, "हाँ, बारह दिसंबर final है।"]
+      ],
+      "notes": [[35, "कैटरर से 700 में बात"]],
+      "facts": [["Jaipur"], ["250", "two hundred fifty", "two hundred and fifty"], ["3 lakh", "300,000", "3,00,000", "three lakh"], ["12 lakh", "1.2 million", "12,00,000", "twelve lakh"], ["800"], ["December 12", "12 December", "12th December", "December 12th", "12th of December"]],
+      "actions": [["advance", "50,000", "50 thousand", "50k"], ["hotel"], ["700", "negotiat"]],
+      "filled": [[["caterer"], ["700"]]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "vendor payment",
+      "speakers": { "1": "Ramesh" },
+      "turns": [
+        [2, 0, "Sir, हमारा invoice तीन महीने से pending है, साढ़े चार लाख का। हमें बार बार follow up करना पड़ रहा है।"],
+        [0, 10, "मैं समझ सकता हूँ। Ramesh, इसका status क्या है?"],
+        [1, 15, "Sir, इसमें GST number mismatch है। Invoice पर जो GSTIN है वो हमारे vendor master से match नहीं कर रहा, इसलिए system ने block कर दिया।"],
+        [2, 28, "ओह, हमारा address change हुआ था पिछले साल, नया GST registration हुआ है।"],
+        [0, 35, "तो आप नया GST certificate भेज दीजिए, Ramesh vendor master update कर देंगे।"],
+        [1, 42, "हाँ, certificate मिलते ही मैं दो दिन में update करके payment release कर दूँगा। और मैं आपको ledger statement भी भेज देता हूँ आज ही, reconcile करने के लिए।"],
+        [2, 55, "Thank you sir, मैं आज शाम तक certificate mail कर दूँगा।"]
+      ],
+      "facts": [["4.5 lakh", "4,50,000", "450,000", "four and a half lakh", "4.5-lakh"], ["GST"], ["three months", "3 months", "three-month", "3-month"]],
+      "actions": [["certificate"], ["ledger"], ["vendor master", "update"]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "product funnel",
+      "speakers": { "1": "Neha", "2": "Arjun" },
+      "turns": [
+        [0, 0, "ओके सो लास्ट वीक का डेटा देखा, साइन अप पेज पर ड्रॉप ऑफ फोर्टी परसेंट है।"],
+        [1, 8, "हाँ, मुझे लगता है ओटीपी वाला स्टेप सबसे बड़ा प्रॉब्लम है। यूज़र्स को ओटीपी आने में टाइम लगता है।"],
+        [2, 17, "डेटा भी यही बोल रहा है, सबसे ज़्यादा लोग ओटीपी स्क्रीन पर ही छोड़ देते हैं।"],
+        [0, 24, "तो हम ओटीपी को साइन अप से हटा देते हैं, और फर्स्ट ट्रांजैक्शन के टाइम पर वेरीफाई करेंगे।"],
+        [1, 33, "ठीक है, मैं नया फ्लो डिज़ाइन कर दूँगी, वेडनेसडे तक फिग्मा में शेयर कर दूँगी।"],
+        [2, 41, "और मैं ए बी टेस्ट सेट अप कर देता हूँ, फिफ्टी फिफ्टी स्प्लिट, नेक्स्ट वीक से लाइव।"],
+        [0, 50, "परफेक्ट, टू वीक्स चलाएँगे, फिर रिज़ल्ट देख के डिसाइड करेंगे।"]
+      ],
+      "notes": [[28, "OTP hatao signup se"]],
+      "facts": [["40%", "40 percent", "forty percent", "40 per cent"], ["OTP"], ["sign-up", "signup", "sign up"], ["two weeks", "2 weeks", "two-week", "2-week"]],
+      "actions": [["Neha+design", "Neha+flow"], ["Arjun+test", "Arjun+A/B"]],
+      "filled": [[["OTP"], ["sign"]]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "parent teacher meeting",
+      "turns": [
+        [1, 0, "Aarav पढ़ाई में अच्छा है, लेकिन maths में इस बार उसके सिर्फ़ बावन marks आए हैं, पिछली बार अड़सठ थे।"],
+        [0, 10, "जी ma'am, घर पर भी हमने notice किया है कि वो tables में confuse होता है।"],
+        [1, 17, "हाँ, बारह से बीस तक के tables उसे याद नहीं हैं। रोज़ पंद्रह मिनट practice करवाइए।"],
+        [0, 25, "ठीक है, और tuition की ज़रूरत है क्या?"],
+        [1, 29, "अभी नहीं, पहले एक महीना घर पर practice कराइए, फिर अगले PTM में देखते हैं। Unit test पंद्रह नवंबर को है।"],
+        [0, 40, "ओके ma'am, thank you."]
+      ],
+      "facts": [["Aarav"], ["52", "fifty-two"], ["68", "sixty-eight"], ["table"], ["15 minutes", "fifteen minutes", "15-minute", "fifteen-minute"], ["November 15", "15 November", "15th November", "November 15th", "15th of November"]],
+      "actions": [["practi"]],
+      "avoid": ["farewell", "goodbye", "in hindi", "25 marks", "58"]
+    },
+    {
+      "name": "rent renewal",
+      "turns": [
+        [1, 0, "देखिए, agreement अगले महीने खत्म हो रहा है। मैं rent दस परसेंट बढ़ाना चाहता हूँ, यानी पच्चीस हज़ार से साढ़े सत्ताईस हज़ार।"],
+        [0, 12, "अंकल दस परसेंट बहुत ज़्यादा है, market में इतना नहीं बढ़ रहा। पाँच परसेंट ठीक रहेगा।"],
+        [1, 20, "चलो सात परसेंट कर लेते हैं, छब्बीस हज़ार सात सौ पचास।"],
+        [0, 26, "ठीक है, सात परसेंट चलेगा। Agreement ग्यारह महीने का ही बनेगा?"],
+        [1, 32, "हाँ, ग्यारह महीने का। Deposit वही रहेगा, एक लाख। मैं draft agreement इस weekend तक WhatsApp कर दूँगा।"],
+        [0, 42, "ठीक है, और bathroom का leakage भी ठीक करवा दीजिए agreement से पहले।"],
+        [1, 49, "हाँ, plumber को बोल दिया है, Tuesday को आएगा।"]
+      ],
+      "facts": [["7%", "7 percent", "seven percent", "7 per cent"], ["26,750", "26750"], ["11 months", "11-month", "eleven months", "eleven-month"], ["1 lakh", "100,000", "1,00,000", "one lakh"], ["leak"]],
+      "actions": [["draft", "agreement"], ["plumber", "leak"]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "society meeting",
+      "speakers": { "1": "Kulkarni" },
+      "turns": [
+        [1, 0, "सबसे पहले, पानी की टंकी की cleaning छह महीने से नहीं हुई है, इस Sunday को करवाते हैं।"],
+        [2, 9, "हाँ, और पानी भी गंदा आ रहा है B wing में।"],
+        [1, 14, "दूसरा point, maintenance दो हज़ार से बढ़ाकर ढाई हज़ार करना पड़ेगा, क्योंकि security agency ने rate बढ़ा दिया है।"],
+        [0, 25, "ढाई हज़ार पर सबको agree करना होगा, AGM में vote करवाइए।"],
+        [1, 31, "ठीक है, AGM पच्चीस तारीख़ को रखते हैं। तीसरा, gate पर CCTV लगवाने हैं, मैं तीन vendors से quotation लूँगा।"],
+        [2, 43, "CCTV तो बहुत ज़रूरी है, पिछले हफ़्ते दो cycles चोरी हुई हैं।"]
+      ],
+      "facts": [["tank"], ["2,500", "2500"], ["AGM", "general meeting"], ["CCTV"], ["cycle"]],
+      "actions": [["quot"], ["tank", "clean"]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "refund support call",
+      "speakers": { "1": "Pooja" },
+      "turns": [
+        [1, 0, "Good afternoon, मैं Pooja बोल रही हूँ, बताइए मैं आपकी क्या help कर सकती हूँ?"],
+        [0, 6, "मैंने दस दिन पहले एक order cancel किया था, order number चार पाँच सात आठ दो, लेकिन refund अभी तक नहीं आया।"],
+        [1, 16, "एक minute sir, मैं check करती हूँ। हाँ, refund initiate हो गया था बारह तारीख़ को, तीन हज़ार चार सौ निन्यानवे रुपये।"],
+        [0, 28, "लेकिन मेरे account में नहीं आया।"],
+        [1, 32, "Sir, bank के end से सात से दस working days लगते हैं। फिर भी मैं ticket raise कर देती हूँ, और आपको शाम छह बजे तक callback आ जाएगा।"],
+        [0, 44, "ठीक है, ticket number बता दीजिए।"],
+        [1, 48, "Ticket number है टी के सात सात एक नौ।"]
+      ],
+      "facts": [["45782"], ["3,499", "3499"], ["7 to 10", "7-10", "seven to ten", "7–10"], ["TK7719", "TK 7719", "TK-7719", "TK 77 19"]],
+      "actions": [["ticket"], ["callback", "call back", "call you back"]],
+      "avoid": ["farewell", "goodbye", "good afternoon", "greet", "in hindi"]
+    },
+    {
+      "name": "kirana order",
+      "speakers": { "1": "Gupta ji" },
+      "turns": [
+        [0, 0, "गुप्ता जी नमस्ते, अगले हफ़्ते के लिए माल लिखवाना है।"],
+        [1, 5, "हाँ बोलिए, लिख रहा हूँ।"],
+        [0, 8, "पचास किलो बासमती चावल, बीस किलो अरहर दाल, और दस डिब्बे सरसों का तेल।"],
+        [1, 16, "चावल का भाव इस बार बढ़ गया है, नब्बे रुपये किलो पड़ेगा, पिछली बार बयासी था।"],
+        [0, 24, "ठीक है, लेकिन दाल का भाव वही रखिए। और माल मंगलवार तक पहुँच जाना चाहिए, बुधवार से त्योहार की भीड़ शुरू होगी।"],
+        [1, 35, "मंगलवार सुबह तक गाड़ी भेज दूँगा। पैसे UPI से कर दीजिएगा, पिछला बकाया भी पाँच हज़ार है।"],
+        [0, 44, "हाँ, पिछला बकाया आज ही भेज देता हूँ।"]
+      ],
+      "notes": [[20, "चावल 90 रुपये किलो"]],
+      "facts": [["50 kg", "50 kilo", "fifty kilo", "50kg"], ["basmati", "rice"], ["dal", "lentil", "arhar", "pigeon pea", "toor"], ["mustard"], ["90"], ["Tuesday"], ["5,000", "5000", "five thousand"]],
+      "actions": [["Tuesday", "deliver"], ["5,000", "5000", "dues", "balance", "pending", "outstanding", "five thousand"]],
+      "filled": [[["rice"], ["90"]]],
+      "avoid": ["farewell", "goodbye", "greet", "in hindi"]
+    },
+    {
+      "name": "investor deck",
+      "turns": [
+        [1, 0, "अरे सुनो, वो जो investor deck था ना, उसको कल तक final करके भेज देना, मुझे शाम को review करना है।"],
+        [0, 9, "हाँ, बस numbers update करने हैं। कल दोपहर तक भेज दूँगा।"],
+        [1, 15, "और Sharma जी वाले client को Friday को call कर लेना, वो renewal के बारे में पूछ रहे थे।"],
+        [0, 23, "ठीक है, Friday को करता हूँ।"]
+      ],
+      "notes": [[12, "deck kal tak bhejna hai"], [25, "client ko call - Friday"]],
+      "facts": [["deck"], ["Sharma"], ["renewal"]],
+      "actions": [["deck"], ["Friday"]],
+      "filled": [[["deck"], ["tomorrow"]], [["call"], ["Friday"]]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "quarterly planning",
+      "speakers": { "1": "Anjali", "2": "Vikram", "3": "Sana" },
+      "turns": [
+        [0, 0, "चलो शुरू करते हैं, आज का agenda लंबा है। पहले hiring, फिर marketing budget, फिर churn, उसके बाद office move और last में Mehta Textiles वाला escalation।"],
+        [1, 12, "ठीक है। Hiring से शुरू करते हैं। Backend team में अभी चार लोग हैं और next quarter का roadmap देखें तो हमें कम से कम दो backend engineers और चाहिए।"],
+        [0, 25, "दो ही क्यों? Payments वाला project भी आ रहा है।"],
+        [1, 30, "Payments के लिए मैंने एक contractor का सोचा है, तीन महीने के लिए। Full time दो लोग, और एक contractor, यही plan है।"],
+        [2, 41, "Budget के हिसाब से दो full time ठीक है। Contractor का rate हमें पहले देखना पड़ेगा, एक लाख बीस हज़ार per month से ज़्यादा नहीं होना चाहिए।"],
+        [0, 53, "ओके, तो decision ये है कि दो backend engineers hire करेंगे, और contractor का rate एक लाख बीस हज़ार per month तक। Anjali, JD कब तक ready होगा?"],
+        [1, 64, "JD मैं इस हफ़्ते के end तक बना दूँगी, फिर Naukri और LinkedIn पर post कर देंगे।"],
+        [0, 72, "Good. अब marketing. Sana, Diwali campaign का क्या plan है?"],
+        [3, 78, "Diwali campaign के लिए मैंने आठ लाख का budget माँगा है। उसमें से साढ़े चार लाख Instagram और YouTube ads पर, दो लाख influencers पर, और बाकी डेढ़ लाख offline events पर।"],
+        [2, 94, "आठ लाख थोड़ा ज़्यादा है। Last year हमने पाँच लाख खर्च किए थे और ROI उतना अच्छा नहीं था।"],
+        [3, 103, "Last year हमने सिर्फ़ offline किया था, इसलिए ROI कम था। इस बार ज़्यादा digital है, और हम हर हफ़्ते numbers track करेंगे।"],
+        [0, 115, "मैं Sana के साथ हूँ, लेकिन एक condition है। पहले दो हफ़्ते में अगर cost per lead तीन सौ रुपये से ऊपर गया तो हम बाकी budget रोक देंगे।"],
+        [2, 128, "ठीक है, उस condition के साथ आठ लाख approve कर देते हैं। मैं finance में आज ही entry कर दूँगा।"],
+        [3, 137, "Thank you. मैं हर Monday को एक dashboard share कर दूँगी, cost per lead और conversions के साथ।"],
+        [0, 146, "Perfect. अगला topic churn. Vikram, इस quarter का churn कितना रहा?"],
+        [2, 152, "इस quarter churn छह परसेंट रहा, पिछले quarter पाँच परसेंट था। ज़्यादातर छोटे customers जा रहे हैं, जो monthly plan पर हैं।"],
+        [1, 164, "मैंने कुछ customers से बात की थी, उनकी main complaint ये है कि onboarding में बहुत time लगता है, और support का response slow है।"],
+        [0, 176, "तो target रखते हैं कि next quarter churn चार परसेंट पर लाना है। उसके लिए क्या करेंगे?"],
+        [2, 185, "दो चीज़ें। एक, monthly plan वालों को annual plan पर बीस परसेंट discount offer करेंगे। दो, support में एक और person add करेंगे ताकि first response दो घंटे के अंदर हो।"],
+        [1, 199, "और onboarding के लिए मैं एक video series बना सकती हूँ, पाँच छोटे videos, ताकि customer खुद setup कर सके।"],
+        [0, 210, "बढ़िया। Vikram annual plan वाला offer अगले हफ़्ते से launch करो, और Anjali videos का पहला draft महीने के end तक।"],
+        [2, 221, "ठीक है।"],
+        [0, 223, "अब office move. Landlord ने बोला है कि Koramangala वाला lease मार्च में खत्म हो रहा है, और renewal पर rent पच्चीस परसेंट बढ़ाएगा।"],
+        [3, 236, "पच्चीस परसेंट तो बहुत है। मैंने Whitefield में दो जगह देखी हैं, rent लगभग same है जो अभी है, और space डेढ़ गुना है।"],
+        [1, 248, "लेकिन Whitefield बहुत दूर है, आधी team HSR और Koramangala में रहती है। Commute दो घंटे हो जाएगा।"],
+        [0, 258, "ये सही point है। तो इसे आज final नहीं करते। Sana, एक survey भेजो team को कि कौन कहाँ रहता है और hybrid पर क्या सोचते हैं।"],
+        [3, 270, "ठीक है, survey मैं कल भेज दूँगी, और Friday तक results share कर दूँगी।"],
+        [0, 278, "और Vikram, landlord से negotiate करके देखो, पंद्रह परसेंट पर मान जाए तो हम यहीं रहेंगे।"],
+        [2, 287, "हाँ, मैं इस हफ़्ते उनसे मिल लेता हूँ।"],
+        [0, 291, "Last topic, Mehta Textiles. उनका email आया था कि हमने उन्हें गलत invoice भेजा, दो लाख चालीस हज़ार का, जबकि contract में एक लाख नब्बे हज़ार था।"],
+        [2, 305, "मैंने check किया, उन्होंने बीच में दो extra users add किए थे, इसलिए amount बढ़ा। लेकिन हमने उन्हें बताया नहीं था, ये हमारी गलती है।"],
+        [0, 316, "तो इस बार हम उन्हें पचास हज़ार का credit दे देते हैं, और अगले invoice से नया rate लगेगा, पहले से email करके।"],
+        [1, 326, "मैं उनके account manager से बात करके आज ही apology mail भेज दूँगी, credit note के साथ।"],
+        [2, 334, "और एक बात, AWS वाले credits दिसंबर में expire हो रहे हैं, तीस हज़ार dollars के। हमें उससे पहले कुछ heavy jobs चला लेने चाहिए, जैसे data migration।"],
+        [0, 347, "अच्छा point है। Vikram, data migration का plan बनाओ ताकि credits expire होने से पहले हो जाए।"],
+        [2, 355, "ठीक है, मैं Wednesday तक plan share कर दूँगा।"],
+        [0, 360, "एक और चीज़ जो agenda में नहीं थी, mobile app का launch. Anjali, Android वाला version कहाँ तक पहुँचा?"],
+        [1, 368, "Android का beta ready है, internal testing में बीस लोग use कर रहे हैं। तीन बड़े bugs हैं, उनमें से दो login के हैं और एक notifications का।"],
+        [0, 381, "Launch date हमने पंद्रह जनवरी रखी थी, वो possible है?"],
+        [1, 387, "अगर ये तीन bugs इस महीने fix हो गए तो हाँ, पंद्रह जनवरी possible है। iOS वाला थोड़ा पीछे है, वो फरवरी के end तक आएगा।"],
+        [3, 399, "Marketing के लिए मुझे launch से कम से कम तीन हफ़्ते पहले final date चाहिए, ताकि Play Store listing और press release तैयार हो सके।"],
+        [0, 411, "ठीक है, तो Android launch पंद्रह जनवरी, iOS फरवरी end। Anjali, बीस दिसंबर तक confirm कर देना कि date पक्की है या नहीं।"],
+        [1, 422, "हाँ, बीस दिसंबर तक मैं confirm कर दूँगी।"],
+        [2, 426, "और security audit का भी याद दिलाना था। Enterprise clients ने SOC 2 report माँगी है, और उसके बिना दो बड़े deals रुके हुए हैं।"],
+        [0, 438, "SOC 2 में कितना time लगेगा?"],
+        [2, 442, "Auditor बोल रहे हैं कि Type 1 में लगभग तीन महीने, और cost करीब बारह लाख। मैंने दो auditors से quotes लिए हैं, अगले हफ़्ते compare करके बताता हूँ।"],
+        [0, 456, "बारह लाख ठीक है अगर दो deals खुल रहे हैं। Vikram, auditor final करो और kick off जनवरी के पहले हफ़्ते में रखो।"],
+        [2, 466, "ठीक है।"],
+        [3, 468, "आख़िरी छोटी सी बात, team offsite का भी सोचना है। पिछली बार Coorg गए थे, सबको बहुत पसंद आया था। इस बार मैं Goa या Pondicherry सोच रही थी, फरवरी में, दो दिन के लिए।"],
+        [1, 482, "Goa फरवरी में महँगा होता है, Pondicherry better रहेगा, और per person budget पंद्रह हज़ार के अंदर आ जाएगा।"],
+        [0, 492, "ठीक है, Pondicherry पर vote करवा लो Slack पर, और budget per person पंद्रह हज़ार तक रखो।"],
+        [0, 500,"ठीक है सब, बहुत productive meeting थी। Thank you सबको, अगले हफ़्ते फिर मिलते हैं।"]
+      ],
+      "notes": [[130, "Diwali 8L approved, CPL > 300 to stop"], [262, "office move - survey first"]],
+      "facts": [["two backend", "2 backend", "two full-time", "two new backend"], ["8 lakh", "800,000", "8,00,000", "eight lakh", "8L"], ["Diwali"], ["churn"], ["4%", "4 percent", "four percent", "4 per cent"], ["Whitefield"], ["Mehta"], ["AWS"], ["300"], ["January 15", "15 January", "15th January", "January 15th", "15th of January"], ["SOC 2", "SOC2"], ["Pondicherry", "Puducherry"]],
+      "actions": [["JD", "job description"], ["dashboard"], ["annual"], ["video"], ["survey"], ["landlord", "negotiat"], ["apology", "credit note"], ["migration"], ["auditor", "SOC"]],
+      "filled": [[["Diwali"], ["8 lakh", "800,000", "8,00,000", "eight lakh", "8L"], ["300"]], [["survey"]]],
+      "avoid": ["farewell", "goodbye", "in hindi", "1.25 lakh", "125,000", "1,25,000"]
+    },
+    {
+      "name": "short: build screens",
+      "speakers": { "1": "Isha" },
+      "turns": [
+        [0, 0, "Did you get a chance to check the new build?"],
+        [1, 4, "हाँ देखा, लेकिन उसमें बड़ी problem है, छोटे phones पर आधी screens का text कट रहा है।"],
+        [0, 12, "Oh okay. Is it only on Android?"],
+        [1, 15, "नहीं, iPhone SE पर भी यही हो रहा है।"],
+        [0, 19, "Can you send me the screenshots?"],
+        [1, 22, "हाँ, अभी भेजती हूँ।"],
+        [0, 25, "ओके, चलो बाय।"]
+      ],
+      "facts": [["text"], ["cut", "clipped", "truncat", "cropped"], ["small phone", "smaller phone", "small screen", "smaller screen", "small device", "smaller device"], ["iPhone SE"]],
+      "actions": [["screenshot"]],
+      "avoid": ["farewell", "goodbye", "bye", "in hindi"]
+    },
+    {
+      "name": "short: card offer",
+      "turns": [
+        [1, 0, "हेलो सर, मैं एचडीएफसी बैंक की तरफ़ से बोल रही हूँ, आपकी प्रोफाइल पर एक प्री अप्रूव्ड क्रेडिट कार्ड का ऑफर है।"],
+        [0, 9, "ओके, क्या चार्जेस हैं?"],
+        [1, 12, "सर ये लाइफटाइम फ्री कार्ड है, कोई जॉइनिंग फी नहीं, और लिमिट पाँच लाख की है।"],
+        [0, 19, "अभी मुझे ज़रूरत नहीं है, आप अगले महीने कॉल कर लीजिए।"],
+        [1, 24, "ओके सर, मैं नेक्स्ट मंथ कॉल बैक कर लूँगी। थैंक यू।"]
+      ],
+      "facts": [["HDFC"], ["lifetime free", "lifetime-free", "free for life"], ["5 lakh", "500,000", "5,00,000", "five lakh"], ["next month"]],
+      "actions": [["next month", "call back"]],
+      "avoid": ["farewell", "goodbye", "in hindi", "greet"]
+    },
+    {
+      "name": "short: one point",
+      "turns": [
+        [0, 0, "हेलो, हाँ बोलो, सुनाई दे रहा है?"],
+        [1, 3, "हाँ हाँ, सुनाई दे रहा है। वो courier आ गया था, packet मैंने reception पर रखवा दिया है, तुम शाम को उठा लेना।"],
+        [0, 11, "ओके perfect, thank you यार। मैं छह बजे तक ले लूँगा।"],
+        [1, 16, "ठीक है, चलो बाय।"],
+        [0, 18, "बाय।"]
+      ],
+      "facts": [["courier", "packet", "parcel", "package"], ["reception"]],
+      "actions": [["6", "six", "evening"]],
+      "avoid": ["farewell", "goodbye", "bye", "in hindi", "greet", "hear"]
+    },
+    {
+      "name": "short: deployment",
+      "turns": [
+        [0, 0, "ओके सो आई थिंक द डिप्लॉयमेंट शुड बी डन बाय मंडे।"],
+        [1, 5, "मंडे तो मुश्किल है, रोहित छुट्टी पर है और डेटाबेस माइग्रेशन उसी के पास है।"],
+        [0, 12, "Then let's move it to Wednesday, and you take over the migration from Rohit."],
+        [1, 18, "ठीक है, मैं आज ही उससे हैंडओवर ले लेता हूँ।"],
+        [0, 23, "Done. ओके बाय।"]
+      ],
+      "facts": [["Wednesday"], ["Rohit"], ["migration"], ["leave", "holiday", "vacation", "off"]],
+      "actions": [["handover", "hand over", "take over", "takes over", "taking over"]],
+      "avoid": ["farewell", "goodbye", "bye", "in hindi"]
+    },
+    {
+      "name": "qa: quarter budget",
+      "turns": [
+        [1, 1.7, "नमस्ते सबको आज की मीटिंग में हम थर्ड वोटर का बजट डिस्कास करेंगे"],
+        [0, 3.0, "Veste"],
+        [1, 9.2, "मार्केटिंग का बजट पच्चीस लाख रुपए है और सेल्स टीम का बजट दो करोड़ रुपए है"],
+        [1, 17.4, "राहुल आप फ्राइडे तक वेंडर लिस्ट फाइनलाइज कर दीजिए प्लीज"],
+        [1, 24.6, "Pria क्लाइंट को इनवॉइस भेजेगी और इनवॉइस का अमाउंट चार दशमलव पांच लाख रुपए है"],
+        [1, 33.1, "ठीक है लॉन्च डेट हम अगले मंडे की रिव्यू मीटिंग मीन कन्फर्म करें"],
+        [1, 41.1, "ऑफिस रेंट का एग्रीमेंट भी रिन्यू करना है, उसका कॉस्ट बारह लाख रुपए साल का है"],
+        [1, 49.4, "थैंक यू सबको बहुत अच्छी डिस्कशन थी"]
+      ],
+      "notes": [[8.3, "Rahul: vendor list by Friday, 25 lakh for marketing"]],
+      "facts": [["25 lakh", "2.5 million", "25,00,000"], ["2 crore", "20 million", "2,00,00,000"], ["4.5 lakh", "450,000", "4,50,000"], ["12 lakh", "1.2 million", "12,00,000"], ["Monday"]],
+      "actions": [["Rahul+vendor"], ["invoice"], ["launch"], ["rent", "agreement"]],
+      "filled": [[["Rahul"], ["vendor"], ["Friday"], ["25 lakh"]]],
+      "avoid": ["voter", "farewell", "goodbye", "in hindi", "greet", "thank"]
+    },
+    {
+      "name": "short: stated tasks",
+      "turns": [
+        [1, 0, "Update दे देता हूँ, client वाला contract legal के पास है, Neha कल तक उसका review करके भेज देगी।"],
+        [0, 9, "ठीक है। और GST filing इस महीने की बीस तारीख़ तक करनी है, वो याद रखना।"],
+        [1, 16, "हाँ, वो Amit देख रहा है। और office का internet plan भी upgrade करना है, अभी बहुत slow है।"],
+        [0, 25, "हाँ, मैं Airtel वालों से बात कर लूँगा इस हफ़्ते।"]
+      ],
+      "facts": [["legal"], ["20"], ["Airtel"]],
+      "actions": [["Neha+review", "Neha+contract"], ["GST"], ["internet", "Airtel"]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "english release review",
+      "speakers": { "1": "Maya", "2": "Tom" },
+      "turns": [
+        [0, 0, "Let's go through the release. Maya, where are we on the iOS build?"],
+        [1, 5, "The build passed QA yesterday. There is one crash on older iPads when the camera opens, and I have a fix in review."],
+        [2, 15, "I can review it this afternoon. If it merges today, we can submit to the App Store tomorrow morning."],
+        [0, 24, "Good. And the release notes?"],
+        [1, 27, "I have a draft. I need the pricing change confirmed before I send it to marketing."],
+        [0, 33, "The pricing change is confirmed: the annual plan goes from 49 to 59 dollars from the first of next month."],
+        [2, 42, "Then I will update the paywall copy as well, by Thursday."],
+        [0, 47, "Great. Let's aim to ship on Friday."]
+      ],
+      "facts": [["iPad"], ["59"], ["Friday"], ["crash"]],
+      "actions": [["review"], ["paywall"], ["release notes", "marketing"]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    },
+    {
+      "name": "indian english ops call",
+      "speakers": { "1": "Suresh" },
+      "turns": [
+        [1, 0, "Sir, the shipment for Chennai warehouse got delayed because of the transporter strike, it will reach only by Saturday."],
+        [0, 9, "That is a problem, the client wanted it by Thursday. Can you prepone the Pune consignment and send that first?"],
+        [1, 18, "Yes sir, Pune one is ready, I will dispatch it today evening itself."],
+        [0, 24, "Okay. Kindly inform the client about the delay and revert to me by EOD."],
+        [1, 30, "Sure sir, I will do the needful. Also the invoice for last month is still pending from their side, around 3.2 lakhs."],
+        [0, 40, "Send them a reminder with the ledger copy. If it is not cleared by the 25th, we will hold the next dispatch."]
+      ],
+      "facts": [["Chennai"], ["strike"], ["Saturday"], ["Pune"], ["3.2 lakh", "320,000", "3,20,000"], ["25"]],
+      "actions": [["inform", "client"], ["reminder", "ledger"], ["dispatch", "Pune"]],
+      "avoid": ["farewell", "goodbye", "in hindi"]
+    }
+  ]
+}

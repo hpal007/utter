@@ -1,0 +1,30 @@
+{
+  "about": "SecureInputState.resolve: who holds secure input against the app the text is meant for. `holderPID` and `holderName` are the holder when the registry named one; `targetPID` is the app the text is for. The result is the state's counting key and the reason it would offer under, null when secure input is off.",
+  "resolve": [
+    {
+      "name": "secure input off",
+      "input": { "active": false, "holderPID": 10, "holderName": "Terminal", "targetPID": 10 },
+      "expected": { "key": "off", "offerReasonKey": null }
+    },
+    {
+      "name": "the target holds it",
+      "input": { "active": true, "holderPID": 10, "holderName": "Terminal", "targetPID": 10 },
+      "expected": { "key": "heldByTarget", "offerReasonKey": "secureInputTarget" }
+    },
+    {
+      "name": "another app holds it",
+      "input": { "active": true, "holderPID": 10, "holderName": "Terminal", "targetPID": 22 },
+      "expected": { "key": "heldByOther", "offerReasonKey": "secureInputOther" }
+    },
+    {
+      "name": "on, but no holder recorded",
+      "input": { "active": true, "targetPID": 22 },
+      "expected": { "key": "heldUnknown", "offerReasonKey": "secureInput" }
+    },
+    {
+      "name": "a holder, but no target to compare with",
+      "input": { "active": true, "holderPID": 10, "holderName": "Terminal" },
+      "expected": { "key": "heldUnknown", "offerReasonKey": "secureInput" }
+    }
+  ]
+}

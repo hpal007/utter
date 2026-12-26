@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../vendor/llama-b12774/macos/*": "helpers/llama/",
+      "../vendor/asr-helper/macos/": "helpers/asr/"
+    }
+  }
+}

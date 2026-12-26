@@ -1,0 +1,137 @@
+/* The top of the Dictation page (history-top.ts), on the Meetings page's section and papers
+   (meetings-top.css): a smaller heading, as the list and the words under it are the page. */
+.history > .day {
+  flex: none;
+  margin: 0;
+}
+
+.history .day-say {
+  padding: 24px 0 22px;
+}
+
+.history .day-title {
+  font-size: 40px;
+}
+
+.history .day-papers {
+  width: 38%;
+  min-width: 330px;
+}
+
+/* Nothing dictated yet: the heading is the whole page. */
+.history.nothing > .day {
+  border-bottom: 0;
+}
+
+.history.nothing .history-split {
+  display: none;
+}
+
+/* As wide as its title. */
+.paper-apps {
+  flex: 0 0 148px;
+  background: var(--paper-last);
+}
+
+.history .paper-week {
+  flex: 1;
+  min-height: 152px;
+}
+
+/* Each app on a line: its icon, its bar, its share; the one used most in ink. An app with no icon
+   here keeps its name, which widens the first column for them all. */
+.app-bars {
+  display: grid;
+  grid-template-columns: fit-content(56px) minmax(0, 1fr) auto;
+  gap: 5px 8px;
+}
+
+.paper .app-bars {
+  margin-top: 10px;
+}
+
+.app-bars li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  font-size: var(--t-small);
+}
+
+.app-bars .app-mark {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-bars .app-icon {
+  display: block;
+}
+
+.app-bars small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.app-track i {
+  display: block;
+  height: 7px;
+  background: var(--paper-bar);
+}
+
+.app-bars li:first-child {
+  font-weight: 600;
+}
+
+.app-bars li:first-child i {
+  background: var(--on-paper);
+}
+
+/* With no button under the heading, it and the papers stay side by side in a narrower window. */
+@media (max-width: 1040px) {
+  .history > .day {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 24px;
+  }
+
+  .history .day-say {
+    display: block;
+  }
+
+  .history .day-title {
+    font-size: 30px;
+  }
+
+  .history .day-second {
+    display: block;
+  }
+
+  .history .day-line {
+    margin-top: 10px;
+  }
+}
+
+/* One paper fits: the week's. */
+@media (max-width: 700px) {
+  .history .day-title {
+    font-size: 26px;
+    white-space: nowrap;
+  }
+
+  .history .day-papers {
+    width: 42%;
+    min-width: 0;
+  }
+
+  .history .paper-apps {
+    display: none;
+  }
+
+  .history .paper + .paper-week {
+    display: flex;
+    margin-left: 0;
+  }
+}

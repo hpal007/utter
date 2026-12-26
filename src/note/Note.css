@@ -1,0 +1,244 @@
+/* The card's sizes: the tokens' two, and the note's own words a step up. */
+:root {
+  --note-size: 14px;
+}
+
+/* The ⌥S note pop-up: a 12 pt card with the day at the top, the
+   note in the middle, the day's meetings' notes under it, and "Saved to today" with Copy at the
+   foot. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+
+#root {
+  height: 100%;
+}
+
+.note-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 0.5px var(--border);
+  color: var(--ink);
+  font: 400 var(--text) / 1.4 var(--font-ui);
+  overflow: hidden;
+}
+
+.note-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 8px;
+}
+
+.note-day {
+  font-size: var(--text);
+  font-weight: 500;
+}
+
+.note-date {
+  color: var(--ink-2);
+  font-size: var(--text);
+}
+
+.note-today {
+  height: 28px;
+  margin-left: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--chip);
+  color: var(--ink);
+  font: 400 var(--text-small) / 1 var(--font-ui);
+}
+
+.grow {
+  flex: 1;
+  align-self: stretch;
+}
+
+.note-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--icon);
+}
+
+.note-icon:hover,
+.note-today:hover {
+  background: var(--hover);
+}
+
+.note-icon:disabled {
+  color: var(--ink-3);
+  background: none;
+}
+
+.note-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The day note and the meetings' notes under it scroll as one. */
+.note-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-y: auto;
+  padding: 4px 18px 0;
+}
+
+.note-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font: 400 var(--note-size) / 1.6 var(--font-ui);
+}
+
+.note-body.with-meetings .note-text {
+  flex: none;
+  min-height: 70px;
+  overflow: hidden;
+}
+
+.note-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+.note-text::placeholder {
+  color: var(--ink-2);
+}
+
+/* Each meeting with notes typed in its call: read-only. */
+.note-meetings {
+  flex: none;
+  padding-bottom: 8px;
+}
+
+.note-meetings-label {
+  margin: 14px 0 6px;
+  color: var(--ink-2);
+  font-size: var(--text-small);
+}
+
+.note-meeting {
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--separator);
+}
+
+.note-meeting-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--text);
+}
+
+.note-meeting-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-meeting-time {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.note-meeting-open {
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 400 var(--text-small) / 1.4 var(--font-ui);
+}
+
+.note-meeting-open:hover {
+  color: var(--ink);
+}
+
+.note-meeting ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: var(--note-size);
+  line-height: 1.55;
+}
+
+.note-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 10px 0 18px;
+}
+
+.note-saved {
+  flex: 1;
+  color: var(--ink-2);
+  font-size: var(--text);
+}
+
+.note-copy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 7px;
+  background: var(--field);
+  color: var(--ink);
+  font: 400 var(--text) / 1 var(--font-ui);
+}
+
+.note-copy:hover {
+  background: var(--fill);
+}
+
+.note-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
+.note-saved.problem {
+  color: var(--ink);
+}
+
+/* The keyboard's place on the buttons, a hairline as in the window. */
+.note-icon:focus-visible,
+.note-today:focus-visible,
+.note-copy:focus-visible,
+.note-meeting-open:focus-visible {
+  outline: 1px solid var(--ink-2);
+  outline-offset: 1px;
+}

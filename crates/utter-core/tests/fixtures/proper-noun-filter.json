@@ -1,0 +1,253 @@
+{
+  "about": "ProperNounFilter: `isNameLike` says whether one token reads as a name (2–30 characters, a letter, capitalised or mixed-case, not a grammar capital); `candidates` splits harvested strings and keeps the name-like tokens, deduplicated case-insensitively, up to `limit` (15 when null).",
+  "isNameLike": [
+    {
+      "name": "Priyanka",
+      "input": "Priyanka",
+      "expected": true
+    },
+    {
+      "name": "HDFC",
+      "input": "HDFC",
+      "expected": true
+    },
+    {
+      "name": "SwiftUI",
+      "input": "SwiftUI",
+      "expected": true
+    },
+    {
+      "name": "macOS",
+      "input": "macOS",
+      "expected": true
+    },
+    {
+      "name": "Ollama",
+      "input": "Ollama",
+      "expected": true
+    },
+    {
+      "name": "iPhone",
+      "input": "iPhone",
+      "expected": true
+    },
+    {
+      "name": "eBay",
+      "input": "eBay",
+      "expected": true
+    },
+    {
+      "name": "the",
+      "input": "the",
+      "expected": false
+    },
+    {
+      "name": "and",
+      "input": "and",
+      "expected": false
+    },
+    {
+      "name": "Settings",
+      "input": "Settings",
+      "expected": false
+    },
+    {
+      "name": "Cancel",
+      "input": "Cancel",
+      "expected": false
+    },
+    {
+      "name": "about",
+      "input": "about",
+      "expected": false
+    },
+    {
+      "name": "a",
+      "input": "a",
+      "expected": false
+    },
+    {
+      "name": "1",
+      "input": "1",
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "expected": false
+    },
+    {
+      "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected": false
+    }
+  ],
+  "candidates": [
+    {
+      "name": "duplicates in any case",
+      "input": {
+        "strings": [
+          "Priyanka",
+          "priyanka",
+          "PRIYANKA"
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Priyanka"
+      ]
+    },
+    {
+      "name": "the default limit",
+      "input": {
+        "strings": [
+          "Name1",
+          "Name2",
+          "Name3",
+          "Name4",
+          "Name5",
+          "Name6",
+          "Name7",
+          "Name8",
+          "Name9",
+          "Name10",
+          "Name11",
+          "Name12",
+          "Name13",
+          "Name14",
+          "Name15",
+          "Name16",
+          "Name17",
+          "Name18",
+          "Name19",
+          "Name20",
+          "Name21",
+          "Name22",
+          "Name23",
+          "Name24",
+          "Name25",
+          "Name26",
+          "Name27",
+          "Name28",
+          "Name29",
+          "Name30",
+          "Name31",
+          "Name32",
+          "Name33",
+          "Name34",
+          "Name35",
+          "Name36",
+          "Name37",
+          "Name38",
+          "Name39",
+          "Name40",
+          "Name41",
+          "Name42",
+          "Name43",
+          "Name44",
+          "Name45",
+          "Name46",
+          "Name47",
+          "Name48",
+          "Name49",
+          "Name50"
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Name1",
+        "Name2",
+        "Name3",
+        "Name4",
+        "Name5",
+        "Name6",
+        "Name7",
+        "Name8",
+        "Name9",
+        "Name10",
+        "Name11",
+        "Name12",
+        "Name13",
+        "Name14",
+        "Name15"
+      ]
+    },
+    {
+      "name": "an explicit limit",
+      "input": {
+        "strings": [
+          "Name1",
+          "Name2",
+          "Name3",
+          "Name4",
+          "Name5",
+          "Name6",
+          "Name7",
+          "Name8",
+          "Name9",
+          "Name10",
+          "Name11",
+          "Name12",
+          "Name13",
+          "Name14",
+          "Name15",
+          "Name16",
+          "Name17",
+          "Name18",
+          "Name19",
+          "Name20",
+          "Name21",
+          "Name22",
+          "Name23",
+          "Name24",
+          "Name25",
+          "Name26",
+          "Name27",
+          "Name28",
+          "Name29",
+          "Name30",
+          "Name31",
+          "Name32",
+          "Name33",
+          "Name34",
+          "Name35",
+          "Name36",
+          "Name37",
+          "Name38",
+          "Name39",
+          "Name40",
+          "Name41",
+          "Name42",
+          "Name43",
+          "Name44",
+          "Name45",
+          "Name46",
+          "Name47",
+          "Name48",
+          "Name49",
+          "Name50"
+        ],
+        "limit": 3
+      },
+      "expected": [
+        "Name1",
+        "Name2",
+        "Name3"
+      ]
+    },
+    {
+      "name": "names inside a label",
+      "input": {
+        "strings": [
+          "Message from Priyanka about HDFC"
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Message",
+        "Priyanka",
+        "HDFC"
+      ]
+    }
+  ]
+}

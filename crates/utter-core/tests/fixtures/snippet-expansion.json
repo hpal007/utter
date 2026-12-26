@@ -1,0 +1,167 @@
+{
+  "about": "SnippetExpansion: snippet triggers in a transcript. `prepare` gives `none`; `wholeUtterance` with the trigger when the transcript is only a trigger (any case, punctuation ignored); or `inline` with the transcript `marked` (each trigger, longest first, whole-word, any case, replaced by `[[S1]]`, `[[S2]]`… in order of appearance) and the `payloads` by marker. `splice` prepares the transcript, then puts payloads back into `cleaned`, or into the marked transcript when `cleaned` lost a marker. Payloads are never scanned for triggers.",
+  "prepare": [
+    {
+      "name": "the whole utterance",
+      "input": {
+        "transcript": "Address Sig",
+        "snippets": [
+          {
+            "command": "address sig",
+            "payload": "42 Lane\nCity"
+          },
+          {
+            "command": "sig",
+            "payload": "- H"
+          }
+        ]
+      },
+      "expected": {
+        "command": "address sig",
+        "kind": "wholeUtterance"
+      }
+    },
+    {
+      "name": "inline, longest trigger first",
+      "input": {
+        "transcript": "send my address sig and ask",
+        "snippets": [
+          {
+            "command": "address sig",
+            "payload": "42 Lane\nCity"
+          },
+          {
+            "command": "sig",
+            "payload": "- H"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "inline",
+        "marked": "send my [[S1]] and ask",
+        "payloads": {
+          "[[S1]]": "42 Lane\nCity"
+        }
+      }
+    },
+    {
+      "name": "not inside a longer word",
+      "input": {
+        "transcript": "the signature looks fine",
+        "snippets": [
+          {
+            "command": "address sig",
+            "payload": "42 Lane\nCity"
+          },
+          {
+            "command": "sig",
+            "payload": "- H"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "none"
+      }
+    },
+    {
+      "name": "two triggers in order",
+      "input": {
+        "transcript": "sig then address sig",
+        "snippets": [
+          {
+            "command": "address sig",
+            "payload": "42 Lane\nCity"
+          },
+          {
+            "command": "sig",
+            "payload": "- H"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "inline",
+        "marked": "[[S2]] then [[S1]]",
+        "payloads": {
+          "[[S1]]": "42 Lane\nCity",
+          "[[S2]]": "- H"
+        }
+      }
+    },
+    {
+      "name": "a trigger spelled like a marker",
+      "input": {
+        "transcript": "send my address and s1",
+        "snippets": [
+          {
+            "command": "my address",
+            "payload": "1 Main St"
+          },
+          {
+            "command": "s1",
+            "payload": "X"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "inline",
+        "marked": "send [[S1]] and [[S2]]",
+        "payloads": {
+          "[[S1]]": "1 Main St",
+          "[[S2]]": "X"
+        }
+      }
+    }
+  ],
+  "splice": [
+    {
+      "name": "the marker is replaced",
+      "input": {
+        "transcript": "send my address sig and ask",
+        "snippets": [
+          {
+            "command": "address sig",
+            "payload": "42 Lane\nCity"
+          },
+          {
+            "command": "sig",
+            "payload": "- H"
+          }
+        ],
+        "cleaned": "Send my [[S1]] and ask."
+      },
+      "expected": "Send my 42 Lane\nCity and ask."
+    },
+    {
+      "name": "the marker was lost",
+      "input": {
+        "transcript": "send my address sig and ask",
+        "snippets": [
+          {
+            "command": "address sig",
+            "payload": "42 Lane\nCity"
+          },
+          {
+            "command": "sig",
+            "payload": "- H"
+          }
+        ],
+        "cleaned": "Send my and ask."
+      },
+      "expected": "send my 42 Lane\nCity and ask"
+    },
+    {
+      "name": "a payload is not rescanned",
+      "input": {
+        "transcript": "say x twice x",
+        "snippets": [
+          {
+            "command": "x",
+            "payload": "x inside"
+          }
+        ],
+        "cleaned": "Say [[S1]] twice [[S1]]"
+      },
+      "expected": "Say x inside twice x inside"
+    }
+  ]
+}

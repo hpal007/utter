@@ -1,0 +1,19 @@
+/* An app's 14 pt icon in place of its name (app-icon.ts), level with the text beside it. */
+.app-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.app-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.app-icon.by-hand {
+  color: var(--ink-3);
+}
+

@@ -1,0 +1,3 @@
+Script:
+- Hindi words stay in Devanagari and English words in Roman letters.
+- An English word that was written in Devanagari is the English word: "वन थाउजेंड" becomes "one thousand".

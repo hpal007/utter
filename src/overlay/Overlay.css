@@ -1,0 +1,394 @@
+/* The overlay's panel: its states, positions, meter, spinner and buttons. */
+html,
+body {
+  background: transparent;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* The window is one fixed size; the panel sits `--margin` (the shadow's room) from the edges its
+   position names. */
+#root {
+  height: 100%;
+  position: relative;
+}
+
+/* The capsule's distance from the window edges it sits against, set by the page: 28 px.
+   Registered, so it moves on the morph's curve with the shape. */
+@property --margin {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 28px;
+}
+
+/* The panel: a small sand paper pill in light and dark alike, the same object on every screen,
+   as the papers on Meetings are (their sand, tokens.css's --paper-last in light). A dark hairline
+   keeps it found on a light desktop, a lit top edge and a soft shadow lift it off a dark one. It
+   stretches between states on the morph's curve. Its own palette, dark ink on sand, overrides
+   the shared tokens; the late colour is a burnt orange that reads on sand. */
+.capsule {
+  --pill: #d0c19b;
+  --pill-edge: rgb(20 25 38 / 0.16);
+  --pill-shadow: rgb(16 21 40 / 0.55);
+  --ink: #141926;
+  --ink-2: rgb(20 25 38 / 0.62);
+  --track: rgb(20 25 38 / 0.12);
+  --hover: rgb(20 25 38 / 0.1);
+  --strong: #141926;
+  --on-strong: #d0c19b;
+  --attention: #b4501e;
+  --morph: cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--pill);
+  bottom: var(--margin);
+  box-shadow:
+    0 0 0 0.5px var(--pill-edge),
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 8px 18px -10px var(--pill-shadow);
+  box-sizing: border-box;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  font: 500 var(--text) / 1 var(--font-ui);
+  left: 50%;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  transform: translateX(-50%) scale(0.92);
+  transform-origin: 50% 100%;
+}
+
+.capsule.appeared {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+
+/* In the screen's upper half the panel sits against the window's top edge and grows down. */
+:root[data-down="top"] .capsule {
+  bottom: auto;
+  top: var(--margin);
+  transform-origin: 50% 0;
+}
+
+/* The row fills the panel: a line or a notice's card. */
+.row {
+  flex: none;
+  height: 100%;
+  position: relative;
+}
+
+/* One line: the dots, words, the clock and buttons left to right. */
+.line {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  inset: 0;
+  padding: 0 10px;
+  position: absolute;
+  white-space: nowrap;
+}
+
+/* A held recording: the trace in the middle. */
+.line.centred {
+  justify-content: center;
+}
+
+/* A line that asks (a hands-free recording, a call's offer, a stopped meeting): ✕ and the yes
+   at the two ends, each concentric with its end. */
+.line.split {
+  padding: 0 3px;
+}
+
+.words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Between the two buttons the words take the room, so the yes sits at the end. */
+.split .words {
+  flex: 1;
+}
+
+/* The voice's line, the filling line, and the row of lights that sweeps while Utter works; the
+   lines draw in their own colour. */
+.wave {
+  color: var(--ink);
+  display: block;
+  flex: none;
+}
+
+.late .wave {
+  color: var(--attention);
+}
+
+/* The filling line between a hands-free recording's ✕ and its seconds. */
+.split .middle {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+}
+
+/* A held recording's time left in its last 30 s, in the late colour. */
+.clock {
+  color: var(--ink-2);
+  flex: none;
+  font: 400 var(--text) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock.countdown {
+  color: var(--attention);
+}
+
+/* Round buttons: ✕ faint, the yes dark (✓, or a hands-free recording's seconds). */
+.round {
+  align-items: center;
+  border: 0;
+  border-radius: 50%;
+  cursor: default;
+  display: inline-flex;
+  flex: none;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+
+.round .icon {
+  height: 12px;
+  stroke-width: 2.4;
+  width: 12px;
+}
+
+.round.no {
+  background: var(--hover);
+  color: var(--ink-2);
+}
+
+.round.no:hover {
+  color: var(--ink);
+}
+
+.round.yes {
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+/* A recording meeting: a breathing dot, the two voices' line and the clock in small grey digits
+   that roll. The whole pill takes a click, which opens the live transcript. */
+.line.meeting {
+  cursor: pointer;
+  gap: 6px;
+  padding: 0 12px 0 10px;
+}
+
+.meeting-dot {
+  background: var(--ink);
+  border-radius: 50%;
+  flex: none;
+  height: 7px;
+  width: 7px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .meeting-dot {
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.meeting-clock {
+  color: var(--ink-2);
+  display: inline-flex;
+  font: 500 12px / 14px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
+/* Standing, the clock's parts stack: minutes over seconds, the hours above. */
+.meeting-clock.stack {
+  align-items: center;
+  flex-direction: column;
+  margin: auto 0 0;
+}
+
+.meeting-clock .part {
+  display: inline-flex;
+  height: 14px;
+  overflow: hidden;
+}
+
+.meeting-clock .digit,
+.meeting-clock .strip span {
+  display: block;
+  height: 14px;
+}
+
+.meeting-clock .digit {
+  overflow: hidden;
+}
+
+.meeting-clock .strip {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .meeting-clock .strip {
+    transition: transform 220ms var(--morph);
+  }
+}
+
+/* A dictation's or a meeting's pill standing up on a side or in the middle of the screen: its
+   parts stack top to bottom, and every number stays upright. */
+.capsule.standing .line {
+  flex-direction: column;
+  padding: 10px 0;
+}
+
+.capsule.standing .line.split {
+  padding: 3px 0;
+}
+
+.capsule.standing .split .middle {
+  flex-direction: column;
+}
+
+.capsule.standing .clock.countdown {
+  font-size: 11px;
+  line-height: 12px;
+  text-align: center;
+}
+
+/* The seconds a hands-free recording has run, in the yes button's fixed circle: small enough
+   that three digits fit, each digit rolling up to the next. In the last 30 s the button takes the
+   late colour. */
+.round.seconds {
+  overflow: hidden;
+}
+
+.late .round.seconds {
+  background: var(--attention);
+  color: #ffffff;
+}
+
+.count {
+  display: inline-flex;
+  font: 600 9px / 12px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  height: 12px;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+}
+
+.count .digit {
+  display: block;
+  height: 12px;
+  overflow: hidden;
+}
+
+.count .strip {
+  display: flex;
+  flex-direction: column;
+}
+
+.count .strip span {
+  display: block;
+  height: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .count .strip {
+    transition: transform 220ms var(--morph);
+  }
+
+  .round.seconds {
+    transition:
+      background-color 600ms ease,
+      color 600ms ease;
+  }
+}
+
+/* A notice: the headline, and under it the detail in smaller grey type; a problem's headline in
+   the late colour. One line is a pill; past the widest panel the words wrap at their own width,
+   and past the tallest the end dissolves. */
+.notice {
+  box-sizing: border-box;
+  display: flex;
+  left: 0;
+  padding: 6.5px 14px;
+  position: absolute;
+  top: 0;
+}
+
+.notice-text {
+  flex: none;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.notice-text strong {
+  color: var(--ink);
+  display: block;
+  font: 500 var(--text) / 17px var(--font-ui);
+}
+
+.notice.problem .notice-text strong {
+  color: var(--attention);
+}
+
+.notice-text .detail {
+  color: var(--ink-2);
+  display: block;
+  font: 400 12px / 15px var(--font-ui);
+}
+
+.notice-text.overflowing {
+  mask-image: linear-gradient(to top, transparent 0, #000 16px);
+}
+
+/* The morph and pop-in; the first frames of a new panel take its size at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .capsule {
+    transition:
+      width 460ms var(--morph),
+      height 460ms var(--morph),
+      border-radius 460ms var(--morph),
+      transform 460ms var(--morph),
+      opacity 460ms var(--morph),
+      background-color 460ms var(--morph),
+      box-shadow 460ms var(--morph),
+      --margin 460ms var(--morph);
+  }
+
+  .capsule.entering {
+    transition: none;
+  }
+}
+
+/* Reduce Motion: no morph and no scale, a short fade. */
+@media (prefers-reduced-motion: reduce) {
+  .capsule {
+    transform: translateX(-50%);
+    transition: opacity 150ms ease-out;
+  }
+}
+
+/* A question's words; a stopped meeting's length in grey. */
+.split .length {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+/* A notice that opens its fix takes a click. */
+.notice.opens {
+  cursor: pointer;
+}

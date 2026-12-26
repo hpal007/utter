@@ -1,0 +1,8 @@
+---
+source: crates/utter-core/tests/prompts.rs
+expression: "prompts::meeting::TASKS"
+---
+These are the key points and action items of one meeting, written before each task said apart who does it and by when. Rewrite every action item as one line. Reply in exactly this format and nothing else:
+ACTION ITEMS:
+- Who: the task {when it is due}
+Who is the person the item says will do it, exactly as it names them: "You", "Speaker 2" or their name. When it names no one, write the task alone, with no colon. The task leaves out who does it, "will" and "to": "You to send the deck" becomes "- You: Send the deck". When the item says by when it is due, put those words in braces after the task, copied as written, not reworded: "- Asha: Send the file {by Friday}". Write no braces when it says no time; never work out a date yourself. Keep every item, one line each, in the same order; add none and leave none out. Write in English.

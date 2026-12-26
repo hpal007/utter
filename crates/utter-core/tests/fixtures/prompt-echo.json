@@ -1,0 +1,104 @@
+{
+  "about": "PromptEcho: prompt scaffolding a model copied into its answer. `stripFences` removes a fence around the answer, `survives` is true when scaffolding is still inside it, `fenceName` reads the marker on an opening line.",
+  "stripFences": [
+    {
+      "name": "an invented fence opener",
+      "input": "<<<CLEANED_TRANSCRIPTION\nalthough I can hear the second bell which I hung I can hear that it is ringing there",
+      "expected": "although I can hear the second bell which I hung I can hear that it is ringing there"
+    },
+    {
+      "name": "opener and closer",
+      "input": "<<<CLEANED_TRANSCRIPTION\nthe words\nCLEANED_TRANSCRIPTION",
+      "expected": "the words"
+    },
+    {
+      "name": "bare markers both sides",
+      "input": "RAW_TRANSCRIPTION\nthe words\nRAW_TRANSCRIPTION",
+      "expected": "the words"
+    },
+    {
+      "name": "ordinary speech",
+      "input": "although I can hear the second bell it is ringing there",
+      "expected": "although I can hear the second bell it is ringing there"
+    },
+    {
+      "name": "an identifier in speech",
+      "input": "Set API_KEY in the environment and restart.",
+      "expected": "Set API_KEY in the environment and restart."
+    },
+    {
+      "name": "capitals in speech",
+      "input": "The JSON response had a NULL in it.",
+      "expected": "The JSON response had a NULL in it."
+    },
+    {
+      "name": "OK in speech",
+      "input": "I said OK and then left.",
+      "expected": "I said OK and then left."
+    }
+  ],
+  "survives": [
+    {
+      "name": "stripped fence",
+      "input": "although I can hear the second bell which I hung I can hear that it is ringing there",
+      "expected": false
+    },
+    {
+      "name": "ordinary speech",
+      "input": "although I can hear the second bell it is ringing there",
+      "expected": false
+    },
+    {
+      "name": "an identifier in speech",
+      "input": "Set API_KEY in the environment and restart.",
+      "expected": false
+    },
+    {
+      "name": "capitals in speech",
+      "input": "The JSON response had a NULL in it.",
+      "expected": false
+    },
+    {
+      "name": "OK in speech",
+      "input": "I said OK and then left.",
+      "expected": false
+    },
+    {
+      "name": "a fence in the middle",
+      "input": "here is the text\n<<<RAW_TRANSCRIPTION\nand more",
+      "expected": true
+    },
+    {
+      "name": "a marker of ours inside a sentence",
+      "input": "the user said SELECTED_TEXT was wrong",
+      "expected": true
+    }
+  ],
+  "fenceName": [
+    {
+      "name": "invented name",
+      "input": "<<<CLEANED_TRANSCRIPTION",
+      "expected": "CLEANED_TRANSCRIPTION"
+    },
+    {
+      "name": "our own marker",
+      "input": "<<<RAW_TRANSCRIPTION",
+      "expected": "RAW_TRANSCRIPTION"
+    },
+    {
+      "name": "one word",
+      "input": "<<<OUTPUT",
+      "expected": "OUTPUT"
+    },
+    {
+      "name": "not a marker",
+      "input": "<<< not a fence",
+      "expected": null
+    },
+    {
+      "name": "not alone on its line",
+      "input": "he said <<<HELLO",
+      "expected": null
+    }
+  ]
+}

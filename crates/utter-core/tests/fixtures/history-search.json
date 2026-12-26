@@ -1,0 +1,225 @@
+{
+  "about": "HistorySearch.filter: the rows a query finds, by the first tier with any match: the words as typed, case and diacritics folded; then spellings collapsed; then the sounds-like key, whole words only, and never for a key with a one-letter word. Each row is `name`, `raw` and `cleaned`; the result is the names found, in row order. An empty query keeps every row.",
+  "filter": [
+    {
+      "name": "an exact match wins alone",
+      "input": {
+        "rows": [
+          {
+            "name": "exact",
+            "raw": "call Telaara",
+            "cleaned": "Call Telaara."
+          },
+          {
+            "name": "near",
+            "raw": "call Telara",
+            "cleaned": "Call Telara."
+          }
+        ],
+        "query": "Telaara"
+      },
+      "expected": [
+        "exact"
+      ]
+    },
+    {
+      "name": "a collapsed spelling finds the row when nothing is exact",
+      "input": {
+        "rows": [
+          {
+            "name": "preeti",
+            "raw": "ask Preeti",
+            "cleaned": "Ask Preeti."
+          },
+          {
+            "name": "other",
+            "raw": "ask Punit",
+            "cleaned": "Ask Punit."
+          }
+        ],
+        "query": "priti"
+      },
+      "expected": [
+        "preeti"
+      ]
+    },
+    {
+      "name": "a Roman query finds a Devanagari row",
+      "input": {
+        "rows": [
+          {
+            "name": "hindi",
+            "raw": "मुझे कल आना है",
+            "cleaned": "मुझे कल आना है।"
+          },
+          {
+            "name": "english",
+            "raw": "come tomorrow",
+            "cleaned": "Come tomorrow."
+          }
+        ],
+        "query": "mujhe"
+      },
+      "expected": [
+        "hindi"
+      ]
+    },
+    {
+      "name": "a misspelt name finds the row by sound",
+      "input": {
+        "rows": [
+          {
+            "name": "telaara",
+            "raw": "call Telaara",
+            "cleaned": "Call Telaara."
+          },
+          {
+            "name": "other",
+            "raw": "call Priya",
+            "cleaned": "Call Priya."
+          }
+        ],
+        "query": "Tilara"
+      },
+      "expected": [
+        "telaara"
+      ]
+    },
+    {
+      "name": "mujhay finds mujhe",
+      "input": {
+        "rows": [
+          {
+            "name": "hindi",
+            "raw": "mujhe kal aana hai",
+            "cleaned": "Mujhe kal aana hai."
+          }
+        ],
+        "query": "mujhay"
+      },
+      "expected": [
+        "hindi"
+      ]
+    },
+    {
+      "name": "the sounds-like tier matches whole words only",
+      "input": {
+        "rows": [
+          {
+            "name": "other",
+            "raw": "the market is open",
+            "cleaned": "The market is open."
+          }
+        ],
+        "query": "mi"
+      },
+      "expected": []
+    },
+    {
+      "name": "a one-letter key finds nothing",
+      "input": {
+        "rows": [
+          {
+            "name": "a",
+            "raw": "the market is open",
+            "cleaned": "The market is open."
+          },
+          {
+            "name": "b",
+            "raw": "go to the shop",
+            "cleaned": "Go to the shop."
+          }
+        ],
+        "query": "Teo"
+      },
+      "expected": []
+    },
+    {
+      "name": "digits match only themselves",
+      "input": {
+        "rows": [
+          {
+            "name": "budget",
+            "raw": "budget for 2024",
+            "cleaned": "Budget for 2024."
+          }
+        ],
+        "query": "2000"
+      },
+      "expected": []
+    },
+    {
+      "name": "punctuation between words does not hide a sounds-like match",
+      "input": {
+        "rows": [
+          {
+            "name": "telaara",
+            "raw": "call Telaara — market",
+            "cleaned": "Call Telaara — market."
+          },
+          {
+            "name": "other",
+            "raw": "call Priya",
+            "cleaned": "Call Priya."
+          }
+        ],
+        "query": "Tilara market"
+      },
+      "expected": [
+        "telaara"
+      ]
+    },
+    {
+      "name": "nothing like it finds nothing",
+      "input": {
+        "rows": [
+          {
+            "name": "a",
+            "raw": "hello there",
+            "cleaned": "Hello there."
+          }
+        ],
+        "query": "goodbye"
+      },
+      "expected": []
+    },
+    {
+      "name": "an empty query keeps every row",
+      "input": {
+        "rows": [
+          {
+            "name": "a",
+            "raw": "one",
+            "cleaned": "one"
+          },
+          {
+            "name": "b",
+            "raw": "two",
+            "cleaned": "two"
+          }
+        ],
+        "query": "   "
+      },
+      "expected": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "a phrase only in the raw transcript still matches",
+      "input": {
+        "rows": [
+          {
+            "name": "a",
+            "raw": "um so basically the thing",
+            "cleaned": "The thing."
+          }
+        ],
+        "query": "basically"
+      },
+      "expected": [
+        "a"
+      ]
+    }
+  ]
+}

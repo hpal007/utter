@@ -1,0 +1,743 @@
+{
+  "about": "BiasBudget: which boost words go to the transcriber, in order. An entry is `word`, `kind` (`boost` or `replacement`), `source` (`manual` or `learned`), optional `lastUsedDaysAgo` and optional `heardForms` (the ways it was heard). `origin` is `manual`, `correction` (learned with heard forms) or `context` (learned without any). `pack` ranks boosts by origin, then used in the last 14 days, then most recent, then word, case-insensitive, and keeps the first `limit` (40 when null).",
+  "origin": [
+    {
+      "name": "added by hand",
+      "input": {
+        "word": "Telaara",
+        "kind": "boost",
+        "source": "manual"
+      },
+      "expected": "manual"
+    },
+    {
+      "name": "learned from a correction",
+      "input": {
+        "word": "Aysha",
+        "kind": "boost",
+        "source": "learned",
+        "heardForms": ["Aisha"]
+      },
+      "expected": "correction"
+    },
+    {
+      "name": "learned from the screen",
+      "input": {
+        "word": "Punit",
+        "kind": "boost",
+        "source": "learned"
+      },
+      "expected": "context"
+    }
+  ],
+  "pack": [
+    {
+      "name": "manual, then correction, then context",
+      "input": {
+        "entries": [
+          {
+            "word": "Punit",
+            "kind": "boost",
+            "source": "learned"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost",
+            "source": "learned",
+            "heardForms": ["Aisha"]
+          },
+          {
+            "word": "Telaara",
+            "kind": "boost",
+            "source": "manual"
+          }
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Telaara",
+        "Aysha",
+        "Punit"
+      ]
+    },
+    {
+      "name": "recent, then dormant, then never used",
+      "input": {
+        "entries": [
+          {
+            "word": "Never",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Dormant",
+            "kind": "boost",
+            "source": "manual",
+            "lastUsedDaysAgo": 30
+          },
+          {
+            "word": "Older",
+            "kind": "boost",
+            "source": "manual",
+            "lastUsedDaysAgo": 10
+          },
+          {
+            "word": "Newer",
+            "kind": "boost",
+            "source": "manual",
+            "lastUsedDaysAgo": 1
+          }
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Newer",
+        "Older",
+        "Dormant",
+        "Never"
+      ]
+    },
+    {
+      "name": "origin outranks recency",
+      "input": {
+        "entries": [
+          {
+            "word": "Learned",
+            "kind": "boost",
+            "source": "learned",
+            "lastUsedDaysAgo": 0,
+            "heardForms": ["lerned"]
+          },
+          {
+            "word": "Dormant",
+            "kind": "boost",
+            "source": "manual",
+            "lastUsedDaysAgo": 30
+          }
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Dormant",
+        "Learned"
+      ]
+    },
+    {
+      "name": "ties alphabetical, any case",
+      "input": {
+        "entries": [
+          {
+            "word": "beta",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Alpha",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "gamma",
+            "kind": "boost",
+            "source": "manual"
+          }
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Alpha",
+        "beta",
+        "gamma"
+      ]
+    },
+    {
+      "name": "boosts only, no empty words",
+      "input": {
+        "entries": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "source": "manual"
+          },
+          {
+            "word": "",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Telaara",
+            "kind": "boost",
+            "source": "manual"
+          }
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Telaara"
+      ]
+    },
+    {
+      "name": "the default limit keeps the top",
+      "input": {
+        "entries": [
+          {
+            "word": "Word00",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word01",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word02",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word03",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word04",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word05",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word06",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word07",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word08",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word09",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word10",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word11",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word12",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word13",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word14",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word15",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word16",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word17",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word18",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word19",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word20",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word21",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word22",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word23",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word24",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word25",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word26",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word27",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word28",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word29",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word30",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word31",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word32",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word33",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word34",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word35",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word36",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word37",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word38",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word39",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word40",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word41",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word42",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word43",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word44",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word45",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word46",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word47",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word48",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word49",
+            "kind": "boost",
+            "source": "manual"
+          }
+        ],
+        "limit": null
+      },
+      "expected": [
+        "Word00",
+        "Word01",
+        "Word02",
+        "Word03",
+        "Word04",
+        "Word05",
+        "Word06",
+        "Word07",
+        "Word08",
+        "Word09",
+        "Word10",
+        "Word11",
+        "Word12",
+        "Word13",
+        "Word14",
+        "Word15",
+        "Word16",
+        "Word17",
+        "Word18",
+        "Word19",
+        "Word20",
+        "Word21",
+        "Word22",
+        "Word23",
+        "Word24",
+        "Word25",
+        "Word26",
+        "Word27",
+        "Word28",
+        "Word29",
+        "Word30",
+        "Word31",
+        "Word32",
+        "Word33",
+        "Word34",
+        "Word35",
+        "Word36",
+        "Word37",
+        "Word38",
+        "Word39"
+      ]
+    },
+    {
+      "name": "an explicit limit",
+      "input": {
+        "entries": [
+          {
+            "word": "Word00",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word01",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word02",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word03",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word04",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word05",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word06",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word07",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word08",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word09",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word10",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word11",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word12",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word13",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word14",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word15",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word16",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word17",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word18",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word19",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word20",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word21",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word22",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word23",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word24",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word25",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word26",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word27",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word28",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word29",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word30",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word31",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word32",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word33",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word34",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word35",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word36",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word37",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word38",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word39",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word40",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word41",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word42",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word43",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word44",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word45",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word46",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word47",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word48",
+            "kind": "boost",
+            "source": "manual"
+          },
+          {
+            "word": "Word49",
+            "kind": "boost",
+            "source": "manual"
+          }
+        ],
+        "limit": 3
+      },
+      "expected": [
+        "Word00",
+        "Word01",
+        "Word02"
+      ]
+    }
+  ]
+}

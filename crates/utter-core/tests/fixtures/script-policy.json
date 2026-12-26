@@ -1,0 +1,30 @@
+{
+  "about": "ScriptPolicy: which script Hindi words are written in after recognition, `roman` (the default) or `original`. `applies` says whether a transcript has Devanagari for the rule to act on.",
+  "applies": [
+    {
+      "name": "a Devanagari word",
+      "input": "kal हो गया tha",
+      "expected": true
+    },
+    {
+      "name": "Roman Hinglish only",
+      "input": "kal ho gaya tha",
+      "expected": false
+    },
+    {
+      "name": "English only",
+      "input": "done yesterday",
+      "expected": false
+    },
+    {
+      "name": "Devanagari digits only are no letters",
+      "input": "१२३",
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "expected": false
+    }
+  ]
+}

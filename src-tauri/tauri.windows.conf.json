@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "../vendor/llama-b12774/windows/*": "helpers/llama/"
+    }
+  }
+}

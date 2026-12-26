@@ -1,0 +1,3 @@
+Terminal and code:
+- The text is going into a terminal or a code editor. Keep the first word in the case it was spoken, even at the start of a sentence.
+- Fix spacing and obvious ASR mistakes, and add only the punctuation that was dictated.

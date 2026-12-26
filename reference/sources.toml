@@ -1,0 +1,671 @@
+# Every upstream doc source Utter reads, at the version Utter builds against.
+#
+# `make docs-pin` resolves each `ref` to a commit and writes sources.lock.json
+# (committed). `make docs` fetches exactly those commits into reference/vendor/
+# (gitignored), keeping only `paths` (git sparse-checkout, no-cone patterns).
+#
+# `crate` / `npm` (and `version` when the ref is not a version) let
+# `make docs-check` fail when Cargo.lock or package-lock.json drifts from the docs.
+#
+# kinds: git (default), url (files saved as-is), apple (developer.apple.com
+# pages, converted from Apple's documentation JSON to Markdown), crate (the
+# published `crate` at `version` from crates.io, for repos not on GitHub).
+#
+# Versions pinned 2026-10-12. When a crate's version in Cargo.toml changes,
+# change its ref here in the same commit and re-run `make docs-pin docs`.
+
+# ---------------------------------------------------------------- Rust, the language
+
+[[source]]
+id = "rust-book"
+group = "rust"
+repo = "rust-lang/book"
+ref = "main"
+paths = ["/src/", "/listings/", "/README.md"]
+license = "MIT OR Apache-2.0"
+why = "The Rust Programming Language: ownership, traits, errors, concurrency."
+
+[[source]]
+id = "rust-by-example"
+group = "rust"
+repo = "rust-lang/rust-by-example"
+ref = "master"
+paths = ["/src/"]
+license = "MIT OR Apache-2.0"
+why = "Small runnable examples of every language feature."
+
+[[source]]
+id = "rust-reference"
+group = "rust"
+repo = "rust-lang/reference"
+ref = "master"
+paths = ["/src/"]
+license = "MIT OR Apache-2.0"
+why = "Exact language rules: items, attributes, cfg, unsafety, FFI linkage."
+
+[[source]]
+id = "rust-nomicon"
+group = "rust"
+repo = "rust-lang/nomicon"
+ref = "master"
+paths = ["/src/"]
+license = "MIT OR Apache-2.0"
+why = "Unsafe Rust and FFI: every Win32, Core Audio and AX call is unsafe."
+
+[[source]]
+id = "rust-async-book"
+group = "rust"
+repo = "rust-lang/async-book"
+ref = "master"
+paths = ["/src/"]
+license = "MIT OR Apache-2.0"
+why = "async/await, futures, pinning."
+
+[[source]]
+id = "rust-edition-guide"
+group = "rust"
+repo = "rust-lang/edition-guide"
+ref = "master"
+paths = ["/src/"]
+license = "MIT OR Apache-2.0"
+why = "What the 2024 edition changed (Utter is edition 2024)."
+
+[[source]]
+id = "cargo-book"
+group = "rust"
+repo = "rust-lang/cargo"
+ref = "master"
+paths = ["/doc/book/src/"]
+license = "MIT OR Apache-2.0"
+why = "Workspaces, features, target-specific dependencies, build scripts."
+
+[[source]]
+id = "rust-api-guidelines"
+group = "rust"
+repo = "rust-lang/api-guidelines"
+ref = "master"
+paths = ["/src/"]
+license = "MIT OR Apache-2.0"
+why = "Naming and API shape for utter-core."
+
+[[source]]
+id = "tokio-docs"
+group = "rust"
+repo = "tokio-rs/website"
+ref = "master"
+paths = ["/content/tokio/"]
+license = "MIT"
+why = "Tokio tutorial and topics: tasks, channels, blocking work, shutdown."
+
+[[source]]
+id = "serde-docs"
+group = "rust"
+repo = "serde-rs/serde-rs.github.io"
+ref = "master"
+paths = ["/_src/"]
+license = "MIT OR Apache-2.0"
+why = "Serde attributes: the formats in Formats/ and the fixtures are JSON."
+
+# ---------------------------------------------------------------- Tauri, the app shell
+
+[[source]]
+id = "tauri-docs"
+group = "tauri"
+repo = "tauri-apps/tauri-docs"
+ref = "v2"
+paths = [
+  "/src/content/docs/concept/", "/src/content/docs/develop/", "/src/content/docs/distribute/",
+  "/src/content/docs/learn/", "/src/content/docs/plugin/", "/src/content/docs/reference/",
+  "/src/content/docs/security/", "/src/content/docs/start/", "/src/content/docs/_fragments/",
+]
+license = "MIT"
+why = "Tauri 2 guides: tray, windows, IPC, capabilities, sidecars, signing, bundling."
+
+[[source]]
+id = "tauri"
+group = "tauri"
+repo = "tauri-apps/tauri"
+ref = "tauri-v2.13.1"
+crate = "tauri"
+paths = [
+  "/README.md", "/crates/tauri/src/", "/crates/tauri/README.md",
+  "/crates/tauri-utils/src/config.rs", "/crates/tauri-cli/config.schema.json",
+  "/crates/tauri-runtime-wry/src/", "/examples/",
+  "!*.png", "!*.ico", "!*.icns",
+]
+license = "MIT OR Apache-2.0"
+why = "Tauri's own source: its doc comments are the API reference; config.rs is every tauri.conf.json key."
+
+[[source]]
+id = "tauri-plugins"
+group = "tauri"
+repo = "tauri-apps/plugins-workspace"
+ref = "v2"
+paths = [
+  "/plugins/global-shortcut/", "/plugins/autostart/", "/plugins/single-instance/",
+  "/plugins/store/", "/plugins/clipboard-manager/", "/plugins/notification/",
+  "/plugins/shell/", "/plugins/log/", "/plugins/opener/", "/plugins/window-state/",
+  "/plugins/positioner/", "/plugins/dialog/", "/plugins/fs/", "/plugins/process/",
+  "/plugins/os/", "/plugins/updater/", "/plugins/sql/",
+  "!*.png", "!*.ico", "!/plugins/*/ios/", "!/plugins/*/android/",
+]
+license = "MIT OR Apache-2.0"
+why = "Plugin source and READMEs: Rust and JS sides, and each plugin's permissions."
+
+[[source]]
+id = "tauri-specta"
+group = "tauri"
+repo = "specta-rs/tauri-specta"
+ref = "v2.0.0-rc.30"
+crate = "tauri-specta"
+paths = ["/README.md", "/examples/", "/src/", "/macros/"]
+license = "MIT"
+why = "Typed commands and events: TypeScript bindings generated from Rust."
+
+[[source]]
+id = "tauri-plugin-macos-permissions"
+group = "tauri"
+repo = "ayangweb/tauri-plugin-macos-permissions"
+ref = "v2.3.0"
+crate = "tauri-plugin-macos-permissions"
+paths = ["/README.md", "/src/", "/guest-js/"]
+license = "MIT"
+why = "Check and request Accessibility, Microphone, Input Monitoring and Screen Recording on macOS."
+
+[[source]]
+id = "tauri-nspanel"
+group = "tauri"
+repo = "ahkohd/tauri-nspanel"
+ref = "v2.1.1"
+crate = "tauri-nspanel"
+paths = ["/README.md", "/src/", "/examples/", "!*.png", "!*.gif"]
+license = "MIT OR Apache-2.0"
+why = "The recording overlay as a non-activating NSPanel, so it never takes focus from the field."
+
+# ---------------------------------------------------------------- Audio
+
+[[source]]
+id = "cpal"
+group = "audio"
+repo = "RustAudio/cpal"
+ref = "v0.18.2"
+crate = "cpal"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/"]
+license = "Apache-2.0"
+why = "Microphone capture on both OSes (CoreAudio, WASAPI)."
+
+[[source]]
+id = "wasapi-rs"
+group = "audio"
+repo = "HEnquist/wasapi-rs"
+ref = "v0.28.0"
+crate = "wasapi"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/"]
+license = "MIT"
+why = "Windows system audio: per-process loopback (the call's far side)."
+
+[[source]]
+id = "windows-classic-samples-loopback"
+group = "audio"
+repo = "microsoft/Windows-classic-samples"
+ref = "main"
+paths = ["/Samples/ApplicationLoopback/"]
+license = "MIT"
+why = "Microsoft's C++ sample of per-process loopback capture, the reference for the Rust port."
+
+[[source]]
+id = "cc-rs"
+group = "audio"
+repo = "rust-lang/cc-rs"
+ref = "cc-v1.14.0"
+crate = "cc"
+paths = ["/README.md", "/CHANGELOG.md", "/src/lib.rs"]
+license = "MIT OR Apache-2.0"
+why = "Compiles the AEC3 shim in utter-engines' build script."
+
+[[source]]
+id = "rubato"
+group = "audio"
+repo = "HEnquist/rubato"
+ref = "v5.1.0"
+crate = "rubato"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/"]
+license = "MIT"
+why = "Resampling every source to 16 kHz mono."
+
+[[source]]
+id = "realfft"
+group = "audio"
+repo = "HEnquist/realfft"
+ref = "v3.5.1"
+crate = "realfft"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/"]
+license = "MIT"
+why = "Real-to-complex FFTs: the diarizer's log-mel front end; rubato builds on it."
+
+[[source]]
+id = "hound"
+group = "audio"
+repo = "ruuda/hound"
+ref = "v3.5.1"
+crate = "hound"
+paths = ["/README.md", "/src/", "/examples/"]
+license = "Apache-2.0"
+why = "Reading and writing WAV (kept audio, meeting halves, test inputs)."
+
+[[source]]
+id = "webrtc-audio-processing"
+group = "audio"
+repo = "tonarino/webrtc-audio-processing"
+ref = "v2.1.0"
+crate = "webrtc-audio-processing"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/", "/webrtc-audio-processing-sys/build.rs", "/webrtc-audio-processing-sys/README.md"]
+license = "BSD-3-Clause"
+why = "WebRTC AEC3 echo cancelling for meetings."
+
+[[source]]
+id = "silero-vad"
+group = "audio"
+repo = "snakers4/silero-vad"
+ref = "v6.2.3"
+paths = ["/README.md"]
+license = "MIT"
+why = "The VAD model's card: thresholds, frame sizes, sample rates."
+
+# ---------------------------------------------------------------- Speech and models
+
+[[source]]
+id = "sherpa-onnx"
+group = "speech"
+repo = "k2-fsa/sherpa-onnx"
+ref = "v2.0.3"
+crate = "sherpa-onnx"
+paths = [
+  "/README.md", "/CHANGELOG.md",
+  "/sherpa-onnx/rust/", "/rust-api-examples/",
+  "/sherpa-onnx/c-api/c-api.h", "/sherpa-onnx/c-api/mainpage.md", "/sherpa-onnx/c-api/docs/",
+  "/c-api-examples/streaming-nemotron-c-api.c",
+  "/scripts/nemo/nemotron-speech-streaming-en-0.6b/", "/scripts/nemo/nemotron-3.5-asr-streaming-0.6b/",
+  "/scripts/nemo/parakeet-tdt-0.6b-v3/",
+  "/tauri-examples/", "!*.png", "!*.ico", "!*.icns",
+]
+license = "Apache-2.0"
+why = "On-device ASR, VAD and diarization through ONNX Runtime, with an official Rust crate and Tauri examples."
+
+[[source]]
+id = "sherpa-docs"
+group = "speech"
+repo = "k2-fsa/sherpa"
+ref = "master"
+paths = [
+  "/docs/source/onnx/nemo/", "/docs/source/onnx/vad/", "/docs/source/onnx/speaker-diarization/",
+  "/docs/source/onnx/rust-api/", "/docs/source/onnx/install/", "/docs/source/onnx/pretrained_models/online-transducer/",
+  "/docs/source/onnx/pretrained_models/offline-transducer/", "/docs/source/onnx/punctuation/",
+  "!*.png", "!*.jpg", "!*.gif", "!*.wav",
+]
+license = "Apache-2.0"
+why = "sherpa-onnx's written docs (reStructuredText): models, VAD, diarization, install."
+
+[[source]]
+id = "ort"
+group = "speech"
+repo = "pykeio/ort"
+ref = "v2.0.0-rc.15"
+crate = "ort"
+paths = ["/README.md", "/docs/", "/examples/", "/src/", "!*.png", "!*.onnx"]
+license = "MIT OR Apache-2.0"
+why = "ONNX Runtime from Rust, for Nemotron 3 Diarization, which sherpa-onnx does not wrap: sessions, tensors, linking (alternative-backend)."
+
+[[source]]
+id = "onnxruntime-docs"
+group = "speech"
+repo = "microsoft/onnxruntime"
+ref = "gh-pages"
+paths = [
+  "/docs/execution-providers/CoreML-ExecutionProvider.md", "/docs/execution-providers/DirectML-ExecutionProvider.md",
+  "/docs/execution-providers/CUDA-ExecutionProvider.md", "/docs/execution-providers/index.md",
+  "/docs/performance/", "/docs/build/", "/docs/install/",
+  "!*.png", "!*.jpg", "!*.svg",
+]
+license = "MIT"
+why = "Execution providers (CoreML on Mac; CPU, DirectML, CUDA on Windows) and threading options."
+
+[[source]]
+id = "llama-cpp"
+group = "speech"
+repo = "ggml-org/llama.cpp"
+ref = "b12774"
+paths = ["/README.md", "/tools/server/README.md", "/docs/", "/grammars/README.md", "!/docs/ops/", "!*.csv", "!*.key", "!*.png", "!*.jpg", "!*.gif"]
+license = "MIT"
+why = "llama-server, the cleanup helper: flags, endpoints, JSON-schema output."
+
+[[source]]
+id = "hf-hub"
+group = "speech"
+repo = "huggingface/hf-hub"
+ref = "main"
+paths = ["/README.md", "/hf-hub/README.md", "/hf-hub/src/", "/examples/"]
+license = "Apache-2.0"
+why = "Downloading model files from Hugging Face with resume and cache."
+
+[[source]]
+id = "model-cards"
+group = "speech"
+kind = "url"
+license = "per model (see each card)"
+why = "The models' own cards: inputs, chunk sizes, languages, licences."
+files = [
+  { out = "nemotron-speech-streaming-en-0.6b.md", url = "https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b/raw/main/README.md" },
+  { out = "nemotron-3.5-asr-streaming-0.6b.md", url = "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/raw/main/README.md" },
+  { out = "parakeet-tdt-0.6b-v3.md", url = "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/raw/main/README.md" },
+  { out = "nemotron-3-diarization.md", url = "https://huggingface.co/nvidia/Nemotron-3-Diarization/raw/main/README.md" },
+  { out = "diar_streaming_sortformer_4spk-v2.1.md", url = "https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2.1/raw/main/README.md" },
+  { out = "sherpa-onnx-nemotron-speech-streaming-en-0.6b-int8.md", url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemotron-speech-streaming-en-0.6b-int8-2026-01-14/raw/main/README.md" },
+]
+
+# ---------------------------------------------------------------- OS integration: Windows
+
+[[source]]
+id = "windows-rs"
+group = "windows"
+repo = "microsoft/windows-rs"
+ref = "101"  # the release that published windows 0.101.0
+crate = "windows"
+version = "0.101.0"
+paths = ["/readme.md", "/docs/", "/crates/samples/windows/", "/crates/libs/windows/readme.md", "/crates/libs/core/readme.md"]
+license = "MIT OR Apache-2.0"
+why = "Calling Win32 and COM from Rust: features, HSTRING, COM lifetimes, samples."
+
+[[source]]
+id = "win32-docs"
+group = "windows"
+repo = "MicrosoftDocs/win32"
+ref = "docs"
+paths = [
+  "/desktop-src/CoreAudio/", "/desktop-src/WinAuto/", "/desktop-src/inputdev/",
+  "/desktop-src/winmsg/about-hooks.md", "/desktop-src/winmsg/using-hooks.md", "/desktop-src/winmsg/lowlevelkeyboardproc.md",
+  "/desktop-src/winmsg/hooks.md", "/desktop-src/dataxchg/clipboard.md", "/desktop-src/dataxchg/using-the-clipboard.md",
+  "/desktop-src/dataxchg/clipboard-operations.md", "/desktop-src/dataxchg/clipboard-formats.md",
+  "/desktop-src/com/the-component-object-model.md", "/desktop-src/com/threading.md", "/desktop-src/com/processes--threads--and-apartments.md",
+  "!*.png", "!*.jpg", "!*.gif",
+]
+license = "CC-BY-4.0"
+why = "Windows guides: Core Audio and WASAPI, UI Automation, keyboard input and hooks, clipboard, COM threading."
+
+[[source]]
+id = "win32-api-ref"
+group = "windows"
+repo = "MicrosoftDocs/sdk-api"
+ref = "docs"
+paths = [
+  "/sdk-api-src/content/audioclient/", "/sdk-api-src/content/audioclientactivationparams/",
+  "/sdk-api-src/content/mmdeviceapi/", "/sdk-api-src/content/audiopolicy/", "/sdk-api-src/content/endpointvolume/",
+  "/sdk-api-src/content/uiautomationclient/", "/sdk-api-src/content/uiautomationcore/",
+  "/sdk-api-src/content/winuser/", "/sdk-api-src/content/processthreadsapi/nf-processthreadsapi-openprocess.md",
+  "/sdk-api-src/content/psapi/nf-psapi-getmodulefilenameexw.md", "/sdk-api-src/content/winbase/nf-winbase-queryfullprocessimagenamew.md",
+  "/sdk-api-src/content/combaseapi/nf-combaseapi-coinitializeex.md", "/sdk-api-src/content/combaseapi/nf-combaseapi-cocreateinstance.md",
+]
+license = "CC-BY-4.0"
+why = "Win32 API reference pages for exactly the headers Utter calls."
+
+[[source]]
+id = "uiautomation-rs"
+group = "windows"
+repo = "leexgone/uiautomation-rs"
+ref = "main"
+paths = ["/README.md", "/crates/", "!*.png"]
+license = "Apache-2.0"
+why = "UI Automation wrapper: the focused element, its text and selection (the field's context)."
+
+# ---------------------------------------------------------------- OS integration: macOS
+
+[[source]]
+id = "objc2"
+group = "macos"
+repo = "madsmtm/objc2"
+ref = "main"
+paths = ["/README.md", "/crates/objc2/README.md", "/crates/objc2/src/topics/", "/crates/block2/README.md", "/crates/dispatch2/README.md", "/examples/", "!*.png"]
+license = "MIT"
+why = "Calling AppKit, Core Audio, ApplicationServices from Rust; memory-management and threading rules."
+
+[[source]]
+id = "apple-docs"
+group = "macos"
+kind = "apple"
+license = "Apple documentation (reference copy for personal development)"
+why = "Apple's pages for the Mac APIs Utter uses: process taps, AX, event taps, permissions."
+pages = [
+  "coreaudio/capturing-system-audio-with-core-audio-taps",
+  "coreaudio/catapdescription",
+  "coreaudio/audiohardwarecreateprocesstap(_:_:)",
+  "coreaudio/audiohardwaredestroyprocesstap(_:)",
+  "coreaudio/audiohardwarecreateaggregatedevice(_:_:)",
+  "coreaudio/audiodeviceioproc",
+  "coreaudio/audiodevicecreateioprocidwithblock(_:_:_:_:)",
+  "applicationservices/axuielement_h",
+  "applicationservices/1462085-axuielementcopyattributevalue",
+  "applicationservices/1459186-axisprocesstrustedwithoptions",
+  "applicationservices/1462095-axuielementcreatesystemwide",
+  "coregraphics/cgevent",
+  "coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)",
+  "coregraphics/cgevent/init(keyboardeventsource:virtualkey:keydown:)",
+  "coregraphics/cgevent/keyboardsetunicodestring(stringlength:unicodestring:)",
+  "coregraphics/cgpreflightlisteneventaccess()",
+  "coregraphics/cgrequestlisteneventaccess()",
+  "appkit/nsworkspace/frontmostapplication",
+  "appkit/nsrunningapplication",
+  "appkit/nspasteboard",
+  "appkit/nspanel",
+  "avfoundation/requesting-authorization-to-capture-and-save-media",
+  "avfoundation/avcapturedevice/authorizationstatus(for:)",
+  "bundleresources/information-property-list/nsmicrophoneusagedescription",
+  "bundleresources/information-property-list/nsaudiocaptureusagedescription",
+  "bundleresources/information-property-list/lsuielement",
+  "bundleresources/entitlements/com.apple.security.device.audio-input",
+  "security/hardened-runtime",
+  "servicemanagement/smappservice",
+]
+
+# ---------------------------------------------------------------- OS integration: both
+
+[[source]]
+id = "handy-keys"
+group = "input"
+repo = "handy-computer/handy-keys"
+ref = "ac7ffc34a5b69a829634328e48dbde9aa127b593"  # handy-keys 0.3.6 (the crate's .cargo_vcs_info.json); the repo has no tags
+crate = "handy-keys"
+version = "0.3.6"
+paths = ["/README.md", "/src/", "/examples/"]
+license = "MIT"
+why = "Global hotkeys including modifier-only holds (Right Option, Fn, Right Alt), on both OSes."
+
+[[source]]
+id = "global-hotkey"
+group = "input"
+repo = "tauri-apps/global-hotkey"
+ref = "global-hotkey-v0.8.0"
+crate = "global-hotkey"
+paths = ["/README.md", "/src/", "/examples/"]
+license = "MIT OR Apache-2.0"
+why = "Ordinary key-combination hotkeys (what tauri-plugin-global-shortcut wraps)."
+
+[[source]]
+id = "rdev"
+group = "input"
+repo = "rustdesk-org/rdev"
+ref = "master"
+paths = ["/README.md", "/src/", "/examples/"]
+license = "MIT"
+why = "Low-level keyboard listen and simulate; the fork Handy uses."
+
+[[source]]
+id = "enigo"
+group = "input"
+repo = "enigo-rs/enigo"
+ref = "v0.6.1"
+crate = "enigo"
+paths = ["/README.md", "/CHANGES.md", "/Permissions.md", "/src/", "/examples/"]
+license = "MIT"
+why = "Simulated typing and paste keystrokes into the focused field."
+
+[[source]]
+id = "arboard"
+group = "input"
+repo = "1Password/arboard"
+ref = "v3.6.1"
+crate = "arboard"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/"]
+license = "MIT OR Apache-2.0"
+why = "Clipboard read/write for paste delivery and restore."
+
+[[source]]
+id = "x-win"
+group = "input"
+repo = "miniben-90/x-win"
+ref = "cc5234cef661f4d61c8f7ff7d5dcde25539dc3d5"  # x-win-rs 5.8.0; crate releases are not tagged
+crate = "x-win"
+version = "5.8.0"
+paths = ["/README.md", "/x-win-rs/"]
+license = "MIT"
+why = "The front app and window (name, path, title, URL) on both OSes."
+
+# ---------------------------------------------------------------- Storage and networking
+
+[[source]]
+id = "rusqlite"
+group = "storage"
+repo = "rusqlite/rusqlite"
+ref = "v0.44.0"
+crate = "rusqlite"
+paths = ["/README.md", "/Changelog.md", "/src/", "/examples/"]
+license = "MIT"
+why = "History and meeting records in SQLite."
+
+[[source]]
+id = "keyring-rs"
+group = "storage"
+repo = "open-source-cooperative/keyring-rs"
+ref = "v4.2.0"
+crate = "keyring"
+paths = ["/README.md", "/src/", "/examples/"]
+license = "MIT OR Apache-2.0"
+why = "API keys in the macOS Keychain and Windows Credential Manager."
+
+[[source]]
+id = "reqwest"
+group = "storage"
+repo = "seanmonstar/reqwest"
+ref = "v0.13.5"
+crate = "reqwest"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/"]
+license = "MIT OR Apache-2.0"
+why = "HTTP: cloud providers, the local llama-server, model downloads."
+
+[[source]]
+id = "toml"
+group = "storage"
+repo = "toml-rs/toml"
+ref = "toml-v1.2.3"
+crate = "toml"
+version = "1.2.3+spec-1.1.0"
+paths = ["/README.md", "/crates/toml/src/", "/crates/toml/examples/"]
+license = "MIT OR Apache-2.0"
+why = "Reading settings.toml."
+
+[[source]]
+id = "toml-edit"
+group = "storage"
+repo = "toml-rs/toml"
+# The toml_edit-0.25.21 release commit (from the crate's .cargo_vcs_info.json); the repo has no tag for it.
+ref = "23bd8f1290ba88362568a322c21725986a67d37e"
+crate = "toml_edit"
+version = "0.25.21+spec-1.1.0"
+paths = ["/crates/toml_edit/README.md", "/crates/toml_edit/src/", "/crates/toml_edit/examples/"]
+license = "MIT OR Apache-2.0"
+why = "Writing settings.toml with the person's comments and order kept."
+
+[[source]]
+id = "dirs"
+group = "storage"
+# Its repo is on Codeberg, which the docs fetch cannot reach; the published crate is the same source.
+kind = "crate"
+crate = "dirs"
+version = "7.0.0"
+license = "MIT OR Apache-2.0"
+why = "The config folder without Tauri, by the rule Tauri's `app_config_dir` uses, so `utter` finds settings.toml."
+
+[[source]]
+id = "interprocess"
+group = "storage"
+repo = "kotauskas/interprocess"
+ref = "2.4.11"
+crate = "interprocess"
+paths = ["/README.md", "/CHANGELOG.md", "/src/", "/examples/"]
+license = "MIT OR Apache-2.0"
+why = "The local socket between `utter` and the app: a Unix socket on the Mac, a named pipe on Windows."
+
+[[source]]
+id = "widestring"
+group = "storage"
+repo = "VoidStarKat/widestring-rs"
+ref = "v1.2.1"
+crate = "widestring"
+paths = ["/README.md", "/src/"]
+license = "MIT OR Apache-2.0"
+why = "The SDDL string handed to interprocess for the Windows pipe's security descriptor."
+
+[[source]]
+id = "clap"
+group = "storage"
+repo = "clap-rs/clap"
+ref = "v4.6.10"
+crate = "clap"
+paths = ["/README.md", "/src/_derive/", "/src/_tutorial/", "/clap_builder/src/", "/clap_derive/src/", "/examples/"]
+license = "MIT OR Apache-2.0"
+why = "`utter`'s arguments and help."
+
+[[source]]
+id = "insta"
+group = "storage"
+repo = "mitsuhiko/insta"
+ref = "1.49.0"
+crate = "insta"
+paths = ["/README.md", "/insta/src/lib.rs", "/cargo-insta/README.md"]
+license = "Apache-2.0"
+why = "Snapshot tests for prompt rendering and transcript output."
+
+# ---------------------------------------------------------------- Frontend (the webview)
+
+[[source]]
+id = "typescript-handbook"
+group = "frontend"
+repo = "microsoft/TypeScript-Website"
+ref = "v2"
+paths = ["/packages/documentation/copy/en/handbook-v2/", "/packages/documentation/copy/en/reference/", "/packages/documentation/copy/en/project-config/"]
+license = "CC-BY-4.0"
+why = "TypeScript handbook and tsconfig reference."
+
+[[source]]
+id = "vite-docs"
+group = "frontend"
+repo = "vitejs/vite"
+ref = "v8.4.3"
+npm = "vite"
+paths = ["/docs/guide/", "/docs/config/", "!*.png", "!*.svg"]
+license = "MIT"
+why = "The webview's dev server and build."
+
+# ---------------------------------------------------------------- Reference apps (read, don't copy blindly)
+
+[[source]]
+id = "handy"
+group = "reference-apps"
+repo = "cjpais/Handy"
+ref = "v0.9.8"
+paths = [
+  "/README.md", "/BUILD.md", "/AGENTS.md", "/docs/", "/src-tauri/", "/src/",
+  "/package.json", "/vite.config.ts", "/tsconfig.json",
+  "!*.png", "!*.ico", "!*.icns", "!*.onnx", "!*.bin", "!*.wav", "!*.mp3", "!*.dylib", "!*.dll",
+]
+license = "MIT"
+why = "A shipping Tauri 2 + Rust dictation app on macOS and Windows: hotkeys, overlay, paste, permissions, ONNX on Windows."

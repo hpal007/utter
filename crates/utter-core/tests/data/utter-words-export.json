@@ -1,0 +1,64 @@
+{
+  "entries" : [
+    {
+      "heardForms" : [
+        {
+          "count" : 2,
+          "form" : "Velmara",
+          "lastHeard" : "2026-10-11T07:00:00Z"
+        },
+        {
+          "count" : 1,
+          "form" : "Vilmora"
+        }
+      ],
+      "id" : "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+      "kind" : "boost",
+      "lastUsed" : "2026-10-12T08:30:15Z",
+      "source" : "learned",
+      "updatedAt" : "2026-10-01T10:00:00Z",
+      "useCount" : 4,
+      "word" : "Velmora"
+    },
+    {
+      "id" : "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "kind" : "replacement",
+      "source" : "manual",
+      "updatedAt" : "2026-09-30T23:59:59Z",
+      "useCount" : 0,
+      "word" : "vee ess code",
+      "write" : "VS Code"
+    },
+    {
+      "id" : "A1B2C3D4-0000-4000-8000-000000000001",
+      "kind" : "boost",
+      "source" : "manual",
+      "updatedAt" : "2026-10-02T00:00:00Z",
+      "useCount" : 0,
+      "word" : "प्रिया"
+    },
+    {
+      "id" : "A1B2C3D4-0000-4000-8000-000000000002",
+      "kind" : "replacement",
+      "lastUsed" : "2026-10-03T00:00:00Z",
+      "source" : "manual",
+      "updatedAt" : "2026-10-02T00:00:00Z",
+      "useCount" : 12,
+      "word" : "and\/or \"quoted\" \\ back",
+      "write" : "and\/or"
+    }
+  ],
+  "snippets" : [
+    {
+      "command" : "my sign off",
+      "id" : "B1B2C3D4-0000-4000-8000-000000000001",
+      "payload" : "Thanks,\n\tAlex 🙏 — é́ \u0001 "
+    },
+    {
+      "command" : "url",
+      "id" : "B1B2C3D4-0000-4000-8000-000000000002",
+      "payload" : "https:\/\/example.com\/a?b=c&d<e>"
+    }
+  ],
+  "version" : 2
+}

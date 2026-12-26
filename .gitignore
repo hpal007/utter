@@ -1,0 +1,10 @@
+# Upstream docs, fetched by `make docs` at the commits in reference/sources.lock.json
+/reference/vendor/
+# Native libraries, fetched by `make vendor` (tools/fetch_native.py)
+/vendor/
+*.partial/
+
+.DS_Store
+/target/
+/node_modules/
+/dist/

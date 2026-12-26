@@ -1,0 +1,240 @@
+{
+  "about": "CorrectionObservation.Tally: why each watch for a correction ended, counted per reason and per app per reason. `tally` counts `records`; `noTextRate` is the share of an app's records that found no text, null for an unseen app; `isWorthWatching` is false once an app has enough records and too many found no text.",
+  "tally": [
+    {
+      "name": "by reason and by app",
+      "input": {
+        "records": [
+          {
+            "reason": "learned",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          }
+        ]
+      },
+      "expected": {
+        "byAppAndReason": {
+          "com.apple.TextEdit": {
+            "learned": 1
+          },
+          "com.mitchellh.ghostty": {
+            "targetExposesNoText": 2
+          }
+        },
+        "byReason": {
+          "learned": 1,
+          "targetExposesNoText": 2
+        }
+      }
+    },
+    {
+      "name": "an app is optional",
+      "input": {
+        "records": [
+          {
+            "reason": "movedAway",
+            "bundleID": null
+          }
+        ]
+      },
+      "expected": {
+        "byAppAndReason": {},
+        "byReason": {
+          "movedAway": 1
+        }
+      }
+    }
+  ],
+  "noTextRate": [
+    {
+      "name": "three of four",
+      "input": {
+        "records": [
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "noCorrectionInWindow",
+            "bundleID": "com.mitchellh.ghostty"
+          }
+        ],
+        "bundleID": "com.mitchellh.ghostty"
+      },
+      "expected": 0.75
+    },
+    {
+      "name": "an unseen app",
+      "input": {
+        "records": [
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "noCorrectionInWindow",
+            "bundleID": "com.mitchellh.ghostty"
+          }
+        ],
+        "bundleID": "com.apple.TextEdit"
+      },
+      "expected": null
+    }
+  ],
+  "isWorthWatching": [
+    {
+      "name": "four failures is too few to judge",
+      "input": {
+        "records": [
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          }
+        ],
+        "bundleID": "com.mitchellh.ghostty"
+      },
+      "expected": true
+    },
+    {
+      "name": "an unseen app",
+      "input": {
+        "records": [],
+        "bundleID": "com.mitchellh.ghostty"
+      },
+      "expected": true
+    },
+    {
+      "name": "no app",
+      "input": {
+        "records": [],
+        "bundleID": null
+      },
+      "expected": true
+    },
+    {
+      "name": "eight failures and nothing else",
+      "input": {
+        "records": [
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.mitchellh.ghostty"
+          }
+        ],
+        "bundleID": "com.mitchellh.ghostty"
+      },
+      "expected": false
+    },
+    {
+      "name": "failures and learned corrections",
+      "input": {
+        "records": [
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "targetExposesNoText",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "learned",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "learned",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "learned",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "learned",
+            "bundleID": "com.apple.TextEdit"
+          },
+          {
+            "reason": "learned",
+            "bundleID": "com.apple.TextEdit"
+          }
+        ],
+        "bundleID": "com.apple.TextEdit"
+      },
+      "expected": true
+    }
+  ]
+}

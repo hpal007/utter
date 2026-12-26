@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Utter · Dictation and meeting notes that run on your computer</title>
+    <meta name="description" content="A free, open-source app for macOS and Windows. Hold a key, speak, and the words land where you are typing. It writes up your calls too, with no bot in them." />
+    <meta property="og:title" content="Utter" />
+    <meta property="og:description" content="Hold a key, speak, and the words land where you are typing. Free and open source." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#df9f76" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="main.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <div class="hero">
+      <header class="wrap bar">
+        <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36" />Utter</a>
+        <nav aria-label="Main">
+          <a class="bar-link" href="#features">Features</a>
+          <a class="bar-link" href="https://github.com/hpal007/utter">GitHub</a>
+          <a class="button" href="#download">Download</a>
+        </nav>
+      </header>
+
+      <section class="wrap hero-say">
+        <h1>Say it. <span>It’s typed.</span></h1>
+        <p>
+          Hold a key, speak, and your words land where you are typing. Utter writes up your calls too.
+          It is free and open source, and speech recognition runs on your computer.
+        </p>
+        <div class="buttons">
+          <a class="button big" href="#download">Download</a>
+          <a class="button big line" href="https://github.com/hpal007/utter">View on GitHub</a>
+        </div>
+      </section>
+
+      <section class="wrap demo" aria-label="A dictation, played as an example">
+        <div class="window">
+          <div class="window-top"><i></i><i></i><i></i><b>New message</b></div>
+          <p class="typed" id="typed" aria-live="polite">Kal ka demo 11 baje rakhte hain, and please share the deck before that.</p>
+          <div class="pill" id="pill" data-state="idle">
+            <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span id="pill-words">Ready</span>
+          </div>
+        </div>
+        <button class="button big" id="hold" type="button">Hold to see it work</button>
+        <p class="aside">An example. This page does not use your microphone.</p>
+      </section>
+    </div>
+
+    <main id="main">
+      <ul class="wrap facts">
+        <li><b>Free and open source</b>MIT or Apache 2.0</li>
+        <li><b>Speech stays with you</b>Recognised on your computer</li>
+        <li><b>Hindi and English, mixed</b>38 more with a larger model</li>
+        <li><b>No bot in your calls</b>No account to make</li>
+      </ul>
+
+      <section class="wrap features" id="features">
+        <article class="feature">
+          <div class="say">
+            <h2>Dictate into any app</h2>
+            <p>Hold the key, talk, let go. The text goes into the field you were in, whether that is an email, a chat or your editor.</p>
+            <p>Turn on cleanup and a model fixes punctuation and drops the filler words. Run that model on your computer, or use a cloud provider you choose.</p>
+          </div>
+          <div class="paper terracotta" role="img" aria-label="Example: what was said, and the cleaned-up text">
+            <small>You said</small>
+            <p>um so can we move the review to uh thursday no friday morning</p>
+            <hr />
+            <small>It typed</small>
+            <p class="strong">Can we move the review to Friday morning?</p>
+          </div>
+        </article>
+
+        <article class="feature flip">
+          <div class="say">
+            <h2>Leave a call with notes</h2>
+            <p>Utter records your microphone and the other side separately, so nothing joins the call. Follow it live as it is said.</p>
+            <p>Afterwards you get a transcript with the speakers told apart, a summary and the tasks.</p>
+          </div>
+          <div class="paper blue" role="img" aria-label="Example: a meeting write-up with a summary and tasks">
+            <small>Launch check-in · 32 min</small>
+            <p class="strong">The launch moves to the 14th so the installer can be tested once more.</p>
+            <hr />
+            <p><b>Asha</b> tests the installer by Tuesday</p>
+            <p><b>Ravi</b> sends the release notes for review</p>
+          </div>
+        </article>
+
+        <article class="feature">
+          <div class="say">
+            <h2>It learns your words</h2>
+            <p>Correct a name once after a dictation and it goes into your dictionary, so it comes out right next time.</p>
+            <p>Snippets turn a short phrase into the long text you are tired of typing.</p>
+          </div>
+          <div class="paper sand" role="img" aria-label="Example: words in the dictionary and a snippet">
+            <small>Dictionary</small>
+            <p class="pair"><span>blue fern</span><b>BlueFern</b></p>
+            <p class="pair"><span>post gress</span><b>Postgres</b></p>
+            <hr />
+            <small>Snippet</small>
+            <p class="pair"><span>my address</span><b>14 Garden Road, Pune</b></p>
+          </div>
+        </article>
+
+        <article class="feature flip">
+          <div class="say">
+            <h2>Everything from a terminal</h2>
+            <p>The <code>utter</code> command reaches your settings, models, history and meetings, for scripts and for people who live in a shell.</p>
+            <p>Every dictation is kept with its recording, so you can play it, search it, correct it or export it.</p>
+          </div>
+          <div class="paper ink" role="img" aria-label="Example: commands typed in a terminal">
+            <pre><i>$</i> utter models pull tinyasr-utter
+<i>$</i> utter config set hold "Right Option"
+<i>$</i> utter meeting start
+<i>$</i> utter meeting name 2 Asha</pre>
+          </div>
+        </article>
+      </section>
+
+      <section class="download" id="download">
+        <div class="wrap">
+          <h2>Download Utter</h2>
+          <p class="lead">Utter is early and in active development. Expect rough edges, and please report them.</p>
+          <div class="cards">
+            <div class="card">
+              <h3>macOS</h3>
+              <p>macOS 14.2 or later, on Apple silicon.</p>
+              <a class="button big" href="https://github.com/hpal007/utter/releases/latest">Get it for Mac</a>
+              <p class="aside">macOS blocks the first launch, because Apple has not checked Utter. Click Done, open System Settings, then Privacy &amp; Security, scroll down to Security and click Open Anyway.</p>
+            </div>
+            <div class="card">
+              <h3>Windows <span>test build</span></h3>
+              <p>Windows 10 (22H2) or 11, 64&#8209;bit. Meetings need Windows 11.</p>
+              <a class="button big" href="https://github.com/hpal007/utter/releases/tag/windows-test">Get it for Windows</a>
+              <p class="aside">If SmartScreen stops the installer, click More info, then Run anyway. It is not signed yet.</p>
+            </div>
+          </div>
+          <p class="lead">
+            The first time it opens, Utter helps you download a speech model of about 71 MB.
+            Prefer to build it yourself? The steps are in the <a href="https://github.com/hpal007/utter#readme">README</a>.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <span>Utter, by Harishchandra Pal</span>
+      <nav aria-label="Project">
+        <a href="https://github.com/hpal007/utter">Source</a>
+        <a href="https://github.com/hpal007/utter/issues">Report a problem</a>
+        <a href="https://github.com/hpal007/utter/blob/main/CONTRIBUTING.md">Contribute</a>
+      </nav>
+    </footer>
+  </body>
+</html>

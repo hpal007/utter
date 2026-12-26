@@ -1,0 +1,6 @@
+The meeting mixes Hindi and English:
+- Hindi may be written in Devanagari or in Roman letters. Write what it means in English, in Roman letters only.
+- Many English words are written in Devanagari: "प्रोजेक्ट" is "project", "डेडलाइन" is "deadline".
+- Write the names of people, places, companies and products in Roman letters, as they are usually spelled: "सुनीता" is "Sunita", "इंफोसिस" is "Infosys".
+- Write amounts in figures and keep lakh and crore, as in "2 crore".
+- "कल" is tomorrow for what is still to be done and yesterday for what was done.

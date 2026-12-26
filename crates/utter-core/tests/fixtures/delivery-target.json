@@ -1,0 +1,97 @@
+{
+  "about": "DeliveryTarget, OfferReason and DeliveryOutcome. `change` compares the target at paste time with the one at key up and names the first thing that changed, or null. `offerReason` builds a reason from its key and the names it may carry and gives the toast's title and the key it is stored under. `outcome` parses a stored outcome and gives it back serialized, or null when it is not one.",
+  "change": [
+    {
+      "name": "nothing changed",
+      "input": { "appSame": true, "windowSame": true, "fieldSame": true, "fieldFound": true },
+      "expected": null
+    },
+    {
+      "name": "another app is in front",
+      "input": { "appSame": false, "windowSame": false, "fieldSame": false, "fieldFound": true },
+      "expected": "appChanged"
+    },
+    {
+      "name": "no field any more",
+      "input": { "appSame": true, "windowSame": true, "fieldSame": false, "fieldFound": false },
+      "expected": "fieldGone"
+    },
+    {
+      "name": "another window of the same app",
+      "input": { "appSame": true, "windowSame": false, "fieldSame": false, "fieldFound": true },
+      "expected": "windowChanged"
+    },
+    {
+      "name": "another field in the same window",
+      "input": { "appSame": true, "windowSame": true, "fieldSame": false, "fieldFound": true },
+      "expected": "fieldChanged"
+    },
+    {
+      "name": "the app changed and the field is gone: the app comes first",
+      "input": { "appSame": false, "windowSame": true, "fieldSame": false, "fieldFound": false },
+      "expected": "appChanged"
+    }
+  ],
+  "offerReason": [
+    {
+      "name": "no field",
+      "input": { "key": "noTarget" },
+      "expected": { "key": "noTarget", "title": "No text field was focused" }
+    },
+    {
+      "name": "the target holds secure input",
+      "input": { "key": "secureInputTarget", "holder": "Terminal" },
+      "expected": { "key": "secureInputTarget", "title": "Not pasted: Terminal holds secure input" }
+    },
+    {
+      "name": "another app holds secure input",
+      "input": { "key": "secureInputOther", "holder": "1Password" },
+      "expected": { "key": "secureInputOther", "title": "Not pasted: 1Password holds secure input" }
+    },
+    {
+      "name": "secure input, holder unknown",
+      "input": { "key": "secureInput" },
+      "expected": { "key": "secureInput", "title": "Not pasted: secure input is on" }
+    },
+    {
+      "name": "switched apps, named",
+      "input": { "key": "appChanged", "appName": "Safari" },
+      "expected": { "key": "appChanged", "title": "Not pasted: you switched to Safari" }
+    },
+    {
+      "name": "switched apps, unnamed",
+      "input": { "key": "appChanged" },
+      "expected": { "key": "appChanged", "title": "Not pasted: you switched apps" }
+    },
+    {
+      "name": "the field is gone",
+      "input": { "key": "fieldGone" },
+      "expected": { "key": "fieldGone", "title": "Not pasted: no text field to paste into" }
+    },
+    {
+      "name": "the window changed",
+      "input": { "key": "windowChanged" },
+      "expected": { "key": "windowChanged", "title": "Not pasted: the window changed" }
+    },
+    {
+      "name": "the text box changed",
+      "input": { "key": "fieldChanged" },
+      "expected": { "key": "fieldChanged", "title": "Not pasted: the text box changed" }
+    },
+    {
+      "name": "not a reason",
+      "input": { "key": "bogus" },
+      "expected": null
+    }
+  ],
+  "outcome": [
+    { "name": "landed", "input": "landed", "expected": "landed" },
+    { "name": "unverified", "input": "unverified", "expected": "unverified" },
+    { "name": "mismatched", "input": "mismatched", "expected": "mismatched" },
+    { "name": "streamed", "input": "streamed", "expected": "streamed" },
+    { "name": "offered with a reason", "input": "offered:appChanged", "expected": "offered:appChanged" },
+    { "name": "offered under secure input", "input": "offered:secureInputOther", "expected": "offered:secureInputOther" },
+    { "name": "offered with no reason", "input": "offered:", "expected": null },
+    { "name": "not an outcome", "input": "delivered", "expected": null }
+  ]
+}

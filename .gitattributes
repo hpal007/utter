@@ -1,0 +1,7 @@
+crates/utter-core/prompts/** -text
+crates/utter-core/formats/** -text
+crates/utter-core/tests/fixtures/** -text
+*.snap -text
+*.patch -text
+src/bindings.ts -text
+crates/utter-core/tests/data/** -text

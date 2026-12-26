@@ -1,0 +1,4 @@
+VOCABULARY, terms the speaker uses, spelled correctly:
+{{terms}}
+
+Apply one only where the text already contains that same word, misspelled, split apart, or run together. Never substitute a vocabulary term for a different word that merely sounds similar. If a word in the text is not one of these terms, leave it exactly as it is.

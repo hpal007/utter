@@ -1,0 +1,7 @@
+{
+  "productName": "Utter Dev",
+  "identifier": "com.harishchandrapal.utterx.dev",
+  "bundle": {
+    "externalBin": ["../target/utter-bin/utter"]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "about": "ForgottenWords: words deleted from the dictionary, with the misheard forms that pointed at them. `blocks` applies `forget` entries (word and heard forms) then `unforget` words, in that order, and says whether `check` (a phrase, and what was heard in its place) is forgotten.",
+  "blocks": [
+    {
+      "name": "a deleted word is blocked",
+      "input": { "forget": [{ "word": "Telaara", "heardForms": ["Telara"] }], "check": { "phrase": "Telaara" } },
+      "expected": true
+    },
+    {
+      "name": "case and spacing do not matter",
+      "input": { "forget": [{ "word": "Telaara", "heardForms": [] }], "check": { "phrase": "  telaara " } },
+      "expected": true
+    },
+    {
+      "name": "its misheard form is blocked too",
+      "input": { "forget": [{ "word": "Telaara", "heardForms": ["Telara"] }], "check": { "phrase": "Telara" } },
+      "expected": true
+    },
+    {
+      "name": "a correction heard as the forgotten word is blocked",
+      "input": { "forget": [{ "word": "Telaara", "heardForms": [] }], "check": { "phrase": "Telar", "heard": "Telaara" } },
+      "expected": true
+    },
+    {
+      "name": "another word is not",
+      "input": { "forget": [{ "word": "Telaara", "heardForms": ["Telara"] }], "check": { "phrase": "Priya" } },
+      "expected": false
+    },
+    {
+      "name": "added back by hand, it is wanted again",
+      "input": {
+        "forget": [{ "word": "Telaara", "heardForms": ["Telara"] }],
+        "unforget": ["telaara"],
+        "check": { "phrase": "Telara" }
+      },
+      "expected": false
+    },
+    {
+      "name": "forgotten twice keeps both sets of forms",
+      "input": {
+        "forget": [
+          { "word": "Telaara", "heardForms": ["Telara"] },
+          { "word": "Telaara", "heardForms": ["Tilara"] }
+        ],
+        "check": { "phrase": "Tilara" }
+      },
+      "expected": true
+    },
+    {
+      "name": "nothing forgotten blocks nothing",
+      "input": { "forget": [], "check": { "phrase": "Telaara" } },
+      "expected": false
+    },
+    {
+      "name": "an empty word is never forgotten",
+      "input": { "forget": [{ "word": "  ", "heardForms": ["x"] }], "check": { "phrase": "x" } },
+      "expected": false
+    }
+  ]
+}

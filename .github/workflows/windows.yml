@@ -1,0 +1,244 @@
+# The Windows installer, built, installed and tried on a Windows runner, and the gate run there
+# (reference/guides/packaging.md, "Windows"). On main, the installer that passed is published as the
+# `windows-test` pre-release. Run by hand on another branch, it stays a draft release.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    # Docs and the web page alone change nothing the installer holds.
+    paths-ignore: ["docs/**", "reference/**", "**/*.md", "site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Line tables in the release PDB, so a stack taken on the runner names our functions.
+  CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+  # cargo's own git and network, not libgit2's, behind the runner's proxy settings.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  GH_REPO: ${{ github.repository }}
+  # The draft release that carries the installer from one job to the next, one a branch (runs of a
+  # branch wait for each other). Not an artifact, as those count against the account's storage.
+  # Only people who can write to the repository see a draft.
+  CANDIDATE: windows-candidate-${{ github.ref_name }}
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # The whole history: Utter's version counts its commits (utter-common's build.rs).
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show
+      # Each native library cached on its own as soon as it is built, the folders its script
+      # looks at (fetch_native.py, fetch_aec.py, fetch_helper.py).
+      - name: Restore sherpa-onnx
+        id: sherpa
+        uses: actions/cache/restore@v4
+        with:
+          path: vendor/sherpa-onnx/lib-r9
+          key: sherpa-windows-${{ hashFiles('tools/fetch_native.py', 'native/*.patch') }}
+      - name: sherpa-onnx with our patch
+        run: python -I tools/fetch_native.py
+      - if: steps.sherpa.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: vendor/sherpa-onnx/lib-r9
+          key: ${{ steps.sherpa.outputs.cache-primary-key }}
+      - name: Restore WebRTC AEC3
+        id: aec
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            vendor/webrtc-aec/windows-r1
+            vendor/webrtc-aec/src-r1
+          key: aec-windows-${{ hashFiles('tools/fetch_aec.py') }}
+      - name: WebRTC AEC3
+        run: python -I tools/fetch_aec.py
+      - if: steps.aec.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            vendor/webrtc-aec/windows-r1
+            vendor/webrtc-aec/src-r1
+          key: ${{ steps.aec.outputs.cache-primary-key }}
+      - name: llama-server
+        run: python -I tools/fetch_helper.py
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+          cache-on-failure: true
+      - run: npm ci
+      - name: utter.exe
+        run: |
+          cargo build --release --locked -p utter-cli
+          New-Item -ItemType Directory -Force target/utter-bin | Out-Null
+          Copy-Item target/release/utter.exe target/utter-bin/utter-x86_64-pc-windows-msvc.exe
+      - name: Installer
+        # The calendar sign-ins' client IDs, read when the app compiles (calendar_accounts.rs);
+        # a build without one offers no sign-in for that calendar.
+        env:
+          UTTER_GOOGLE_CLIENT_ID: ${{ vars.UTTER_GOOGLE_CLIENT_ID }}
+          UTTER_GOOGLE_CLIENT_SECRET: ${{ secrets.UTTER_GOOGLE_CLIENT_SECRET }}
+          UTTER_MICROSOFT_CLIENT_ID: ${{ vars.UTTER_MICROSOFT_CLIENT_ID }}
+        run: |
+          $version = "0.2.$(git rev-list --count HEAD)"
+          npm run tauri build -- --bundles nsis --config src-tauri/tauri.installer.conf.json --config "{`"version`":`"$version`"}"
+      # The DLLs each program needs: a VCRUNTIME140.dll here would be missing on a clean PC.
+      - name: What the installer holds
+        continue-on-error: true
+        run: |
+          Get-ChildItem target/release/bundle/nsis | Format-Table Name, Length
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs/VC/Tools/MSVC" -Recurse -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64*x64*' | Select-Object -First 1
+          foreach ($exe in 'target/release/utter-app.exe', 'target/release/utter.exe', 'vendor/llama-b12774/windows/llama-server.exe') {
+            & $dumpbin.FullName /nologo /dependents $exe
+          }
+      - name: Hand the installer and its symbols on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $installer = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($installer.Count -ne 1) { throw "$($installer.Count) installers, not one" }
+          Compress-Archive target/release/*.pdb symbols.zip
+          if (gh release list --json tagName --jq '.[].tagName' | Where-Object { $_ -eq $env:CANDIDATE }) {
+            gh release delete $env:CANDIDATE --yes
+          }
+          gh release create $env:CANDIDATE $installer[0].FullName symbols.zip --draft --title $env:CANDIDATE --notes "Built from $env:GITHUB_SHA, not tried yet."
+
+  smoke:
+    needs: installer
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      # To read a draft release.
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - name: The installer and its symbols
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gh release download $env:CANDIDATE --dir installer
+          Expand-Archive installer/symbols.zip symbols
+      - name: Install, start and set up Utter as a person would
+        run: ./tools/windows_smoke.ps1 -Installer (Get-ChildItem installer/*-setup.exe | Select-Object -First 1).FullName -Symbols (Join-Path $PWD symbols)
+      - name: The app's log
+        if: always()
+        run: Get-ChildItem "$env:LOCALAPPDATA/com.harishchandrapal.utterx/logs" -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 300 }
+
+  gate:
+    needs: installer
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: rustup show
+      - uses: actions/cache/restore@v4
+        with:
+          path: vendor/sherpa-onnx/lib-r9
+          key: sherpa-windows-${{ hashFiles('tools/fetch_native.py', 'native/*.patch') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            vendor/webrtc-aec/windows-r1
+            vendor/webrtc-aec/src-r1
+          key: aec-windows-${{ hashFiles('tools/fetch_aec.py') }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gate
+          cache-on-failure: true
+      - run: npm ci
+      # The gate's steps (tools/check.py), the tests past a first failing crate, so one run shows
+      # every failure.
+      - name: The gate (tools/check.py)
+        run: python -I tools/check.py vendor fmt clippy core web docs licenses
+      - name: The tests
+        if: success() || failure()
+        env:
+          INSTA_UPDATE: "no"
+        run: cargo test --locked --workspace --no-fail-fast
+      - name: Speech read on Windows (the golden test, testing.md)
+        if: success() || failure()
+        run: |
+          $env:UTTER_MODELS = Join-Path $env:RUNNER_TEMP models
+          New-Item -ItemType Directory -Force $env:UTTER_MODELS | Out-Null
+          cargo run --locked -p utter-engines --example download -- nemotron-3.5-1120ms $env:UTTER_MODELS
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --locked -p utter-engines --features golden --test golden -- --nocapture package_test_wavs the_scripts_option_is_kept
+      - name: Utter's own model reads a sentence Windows says
+        if: success() || failure()
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $models = Join-Path $env:RUNNER_TEMP models
+          $wav = Join-Path $env:RUNNER_TEMP said.wav
+          # Windows PowerShell has System.Speech.
+          powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono'); `$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$s.SetOutputToWaveFile('$wav', `$f); `$s.Speak('Please send the report to the finance team before Monday morning.'); `$s.Dispose()"
+          cargo run --locked -p utter-engines --example download -- tinyasr-utter $models
+          $said = cargo run --locked -p utter-engines --example replay -- (Join-Path $models tinyasr-utter) tinyasr 4 $wav | Out-String
+          Write-Host $said
+          foreach ($word in 'report', 'finance', 'Monday') { if ($said -notmatch $word) { throw "it left out $word" } }
+
+  publish:
+    needs: smoke
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: The windows-test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$CANDIDATE" --pattern '*-setup.exe' --dir installer
+          # GitHub's API fails at times, and a failure after the delete leaves no release at all, so
+          # the whole replacement is tried three times.
+          for attempt in 1 2 3; do
+            gh release delete windows-test --cleanup-tag --yes || true
+            if gh release create windows-test installer/*-setup.exe \
+              --prerelease --target "${{ github.event.repository.default_branch }}" --title "Windows test build" \
+              --notes "Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}, installed and started on a Windows runner before publishing. Unsigned: Windows SmartScreen asks once, More info, then Run anyway."
+            then
+              gh release delete "$CANDIDATE" --yes
+              exit 0
+            fi
+            echo "::warning::publishing failed, attempt ${attempt} of 3"
+            sleep 30
+          done
+          exit 1

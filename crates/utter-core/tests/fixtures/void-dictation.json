@@ -1,0 +1,255 @@
+{
+  "about": "VoidDictation: what a finished recording held, from how long the key was held (`held`, seconds), the words heard (`transcript`) and its levels, given as runs of `[seconds, dBFS]` of the capture's 20 ms buffers, each buffer's RMS clamped to full scale (0 dBFS) as the capture clamps it. A recording at full scale for at least a fifth of its audio is `drowned`: noise, not a voice, filled the microphone. The levels are modelled on real recordings, the words are made up: per second, the buffers at full scale, those from -6 dBFS and the rest, each at its median, so each keeps its share at full scale. `notice` is what the overlay says for a verdict and the microphone's name.",
+  "verdict": [
+    {
+      "name": "a fan blowing on the built-in microphone: 97% at full scale, no words",
+      "input": {
+        "held": 8.4,
+        "transcript": "",
+        "levels": [
+          [0.04, -11], [0.96, 8], [0.02, -1], [0.98, 6], [0.04, -1], [0.96, 6], [0.04, -1], [0.96, 6],
+          [0.02, -1], [0.98, 5], [0.02, -1], [1.98, 7], [0.08, -1], [1.96, 7]
+        ]
+      },
+      "expected": "drowned"
+    },
+    {
+      "name": "a fan blowing on the built-in microphone: 93% at full scale, no words",
+      "input": {
+        "held": 6.04,
+        "transcript": "",
+        "levels": [
+          [0.04, -11], [0.06, -4], [1.9, 5], [0.02, -1], [0.98, 6], [0.02, -6], [0.12, -1], [0.86, 5],
+          [0.08, -2], [0.92, 5], [0.02, -6], [0.04, -4], [0.94, 5], [0.08, -1], [0.72, 5]
+        ]
+      },
+      "expected": "drowned"
+    },
+    {
+      "name": "17 s of speech under the fan's rumble, 78% at full scale, heard as three words",
+      "input": {
+        "held": 16.6,
+        "transcript": "In the boat",
+        "levels": [
+          [0.06, -15], [0.26, -3], [0.68, 3], [0.14, -2], [0.86, 4], [0.04, -2], [0.96, 6], [0.16, -1],
+          [0.84, 6], [0.14, -1], [0.86, 5], [0.18, -1], [0.82, 3], [0.04, -6], [0.26, -3], [0.7, 4],
+          [0.28, -2], [0.72, 4], [0.06, -8], [0.22, -1], [0.72, 4], [0.04, -7], [0.28, -1], [0.68, 4],
+          [0.04, -9], [0.3, -2], [0.66, 3], [0.08, -7], [0.18, -1], [0.74, 3], [0.14, -1], [0.86, 5],
+          [0.02, -8], [0.3, -2], [0.68, 2], [0.38, -2], [0.62, 4], [0.02, -6], [0.08, -1], [0.9, 4],
+          [0.12, -2], [0.88, 4], [0.06, -2], [0.24, 5]
+        ]
+      },
+      "expected": "drowned"
+    },
+    {
+      "name": "a voice for 2 s, then the fan's rumble at full scale to the end: 36%",
+      "input": {
+        "held": 6.0,
+        "transcript": "Is somebody at the door? Who is there",
+        "levels": [
+          [0.98, -40], [0.02, 1], [2.0, -29], [0.5, -12], [0.36, -3], [0.14, 1], [0.02, -7], [0.36, -2],
+          [0.62, 4], [0.02, -1], [0.98, 6], [0.02, -1], [0.62, 5]
+        ]
+      },
+      "expected": "drowned"
+    },
+    {
+      "name": "just over a fifth at full scale",
+      "input": {
+        "held": 5.0,
+        "transcript": "words",
+        "levels": [[3.98, -30], [1.02, 3]]
+      },
+      "expected": "drowned"
+    },
+    {
+      "name": "just under a fifth at full scale",
+      "input": {
+        "held": 5.0,
+        "transcript": "words",
+        "levels": [[4.02, -30], [0.98, 3]]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "a gust at the start, then clean speech: 3% at full scale",
+      "input": {
+        "held": 3.78,
+        "transcript": "Where is it",
+        "levels": [[0.8, -29], [0.08, -4], [0.12, 3], [1.0, -27], [1.88, -39]]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "milder fan noise that still transcribed: 1.6% at full scale",
+      "input": {
+        "held": 9.17,
+        "transcript": "The soup turned out roppy as I had feared before",
+        "levels": [
+          [0.92, -12], [0.08, -4], [0.76, -10], [0.24, -4], [0.74, -10], [0.24, -3], [0.02, 4], [0.82, -10],
+          [0.16, -4], [0.02, 0], [0.94, -12], [0.06, -3], [0.7, -11], [0.22, -4], [0.08, 1], [0.72, -11],
+          [0.26, -4], [0.02, 1], [0.82, -10], [0.18, -4], [0.78, -10], [0.2, -5], [0.02, 1], [0.64, -11],
+          [0.36, -4], [0.06, -11]
+        ]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "fan noise under Hindi and English: 0.2% at full scale",
+      "input": {
+        "held": 11.13,
+        "transcript": "सकता है, Watering the back garden, these roses should come out in the spring",
+        "levels": [
+          [0.94, -12], [0.06, -6], [0.92, -12], [0.08, -5], [0.82, -11], [0.18, -4], [0.9, -11], [0.1, -4],
+          [0.96, -12], [0.04, -4], [0.86, -11], [0.14, -3], [0.82, -10], [0.18, -4], [0.9, -11], [0.1, -5],
+          [0.84, -14], [0.14, -5], [0.02, 2], [1.98, -19], [0.02, -5], [0.46, -12], [0.04, -4]
+        ]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "fan noise at -10 dBFS that garbled the words but stayed under full scale: left to the recogniser",
+      "input": {
+        "held": 3.41,
+        "transcript": "Si sobie vo",
+        "levels": [
+          [0.8, -12], [0.16, -3], [0.04, 3], [0.64, -10], [0.3, -3], [0.06, 1], [0.66, -9], [0.24, -4],
+          [0.1, 1], [0.74, -10], [0.24, -5]
+        ]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "knocks on the laptop: 7% at full scale, no words",
+      "input": {
+        "held": 10.24,
+        "transcript": "",
+        "levels": [
+          [0.9, -33], [0.04, -3], [0.06, 2], [0.82, -34], [0.04, -3], [0.14, 7], [0.86, -37], [0.06, -1],
+          [0.08, 8], [0.78, -23], [0.16, -2], [0.06, 7], [2.0, -36], [0.9, -24], [0.08, -3], [0.02, 0],
+          [0.72, -17], [0.2, -5], [0.08, 5], [0.9, -33], [0.08, -2], [0.02, 3], [0.58, -18], [0.16, -3],
+          [0.26, 5], [0.34, -33]
+        ]
+      },
+      "expected": "noWords"
+    },
+    {
+      "name": "26 s with a few gusts: 2.5% at full scale, no words",
+      "input": {
+        "held": 25.89,
+        "transcript": "",
+        "levels": [
+          [0.72, -33], [0.1, -3], [0.18, 5], [3.94, -35], [0.02, -3], [0.04, 6], [1.78, -30], [0.08, -1],
+          [0.14, 4], [2.9, -32], [0.08, -3], [0.02, 5], [14.98, -36], [0.02, -3], [0.62, -32], [0.1, -1],
+          [0.28, 2]
+        ]
+      },
+      "expected": "noWords"
+    },
+    {
+      "name": "the built-in microphone without the fan, the same day",
+      "input": {
+        "held": 11.91,
+        "transcript": "So it is quite plain that we could be having some lemon cake",
+        "levels": [[1.0, -45], [11.24, -41]]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "AirPods away from the fan",
+      "input": {
+        "held": 23.46,
+        "transcript": "On the garden gate reads that uh when you are bringing a dog",
+        "levels": [
+          [1.0, -120], [4.0, -53], [1.0, -29], [2.0, -44], [1.0, -27], [1.0, -45], [2.0, -25], [2.0, -38],
+          [6.0, -25], [3.56, -47]
+        ]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "the loudest voice kept, up to -1 dBFS",
+      "input": {
+        "held": 2.59,
+        "transcript": "The bread is out of the oven",
+        "levels": [[0.98, -20], [0.02, -6], [0.84, -13], [0.16, -3], [0.58, -18]]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "21 s of speech peaking just under full scale",
+      "input": {
+        "held": 21.4,
+        "transcript": "What bird I like is that one that when it sits on it",
+        "levels": [
+          [0.98, -24], [0.02, -2], [5.98, -26], [0.02, -5], [0.96, -19], [0.04, -1], [0.98, -23], [0.02, -4],
+          [0.98, -24], [0.02, -5], [2.96, -23], [0.04, -4], [3.96, -21], [0.04, -4], [0.98, -17], [0.02, -6],
+          [1.92, -23], [0.08, -2], [1.7, -18], [0.02, -1]
+        ]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "speech touching full scale in 0.7% of it",
+      "input": {
+        "held": 11.13,
+        "transcript": "Watering the back garden, these roses should come out in the spring while it is still raining and then get cut for the kitchen table",
+        "levels": [
+          [1.0, -23], [0.9, -10], [0.1, -5], [0.84, -11], [0.14, -4], [0.02, 0], [0.9, -10], [0.06, -6],
+          [0.04, 4], [1.9, -15], [0.08, -4], [0.02, 1], [3.0, -20], [2.22, -27]
+        ]
+      },
+      "expected": "speech"
+    },
+    {
+      "name": "a tap at full scale is too short",
+      "input": {
+        "held": 0.2,
+        "transcript": "",
+        "levels": [[0.2, 6]]
+      },
+      "expected": "tooShort"
+    },
+    {
+      "name": "a dead microphone",
+      "input": {
+        "held": 2.0,
+        "transcript": "",
+        "levels": [[2.0, -120]]
+      },
+      "expected": "silent"
+    }
+  ],
+  "notice": [
+    {
+      "name": "noise names the microphone",
+      "input": { "verdict": "drowned", "microphone": "MacBook Pro Microphone" },
+      "expected": { "title": "Noise on MacBook Pro Microphone", "detail": "Try another one." }
+    },
+    {
+      "name": "a microphone without a name",
+      "input": { "verdict": "drowned", "microphone": "" },
+      "expected": { "title": "Noise on the microphone", "detail": "Try another one." }
+    },
+    {
+      "name": "no words is still nothing heard",
+      "input": { "verdict": "noWords", "microphone": "MacBook Pro Microphone" },
+      "expected": { "title": "Nothing heard", "detail": "" }
+    },
+    {
+      "name": "a dead microphone",
+      "input": { "verdict": "silent", "microphone": "MacBook Pro Microphone" },
+      "expected": { "title": "Nothing heard", "detail": "The microphone sent no sound." }
+    },
+    {
+      "name": "too short",
+      "input": { "verdict": "tooShort", "microphone": "MacBook Pro Microphone" },
+      "expected": { "title": "Nothing heard", "detail": "" }
+    },
+    {
+      "name": "speech has no notice",
+      "input": { "verdict": "speech", "microphone": "MacBook Pro Microphone" },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "about": "DictationJoin.join: the text to insert for `dictated`, given the text `before` and `after` the cursor and the `properNouns` read around it.",
+  "join": [
+    {
+      "name": "empty field",
+      "input": {
+        "dictated": "Hello there",
+        "before": "",
+        "after": ""
+      },
+      "expected": "Hello there"
+    },
+    {
+      "name": "after a full stop",
+      "input": {
+        "dictated": "Hello there",
+        "before": "Done. ",
+        "after": ""
+      },
+      "expected": "Hello there"
+    },
+    {
+      "name": "after a question mark",
+      "input": {
+        "dictated": "Hello there",
+        "before": "Really? ",
+        "after": ""
+      },
+      "expected": "Hello there"
+    },
+    {
+      "name": "after a new line",
+      "input": {
+        "dictated": "Hello there",
+        "before": "One thing:\n",
+        "after": ""
+      },
+      "expected": "Hello there"
+    },
+    {
+      "name": "mid-sentence, space already there",
+      "input": {
+        "dictated": "Hello there",
+        "before": "I said ",
+        "after": ""
+      },
+      "expected": "hello there"
+    },
+    {
+      "name": "hard against a word",
+      "input": {
+        "dictated": "Hello there",
+        "before": "word",
+        "after": ""
+      },
+      "expected": " hello there"
+    },
+    {
+      "name": "a word follows",
+      "input": {
+        "dictated": "Hello there",
+        "before": "I said ",
+        "after": "and more"
+      },
+      "expected": "hello there "
+    },
+    {
+      "name": "punctuation follows",
+      "input": {
+        "dictated": "Hello there",
+        "before": "I said ",
+        "after": "."
+      },
+      "expected": "hello there"
+    },
+    {
+      "name": "whitespace on both sides",
+      "input": {
+        "dictated": "Hello",
+        "before": "I said ",
+        "after": " and more"
+      },
+      "expected": "hello"
+    },
+    {
+      "name": "Devanagari has no case",
+      "input": {
+        "dictated": "अब इंडियन न्यूज़",
+        "before": "मैंने कहा ",
+        "after": ""
+      },
+      "expected": "अब इंडियन न्यूज़"
+    },
+    {
+      "name": "an acronym keeps its capitals",
+      "input": {
+        "dictated": "HDFC has it",
+        "before": "I said ",
+        "after": ""
+      },
+      "expected": "HDFC has it"
+    },
+    {
+      "name": "\"I\" keeps its capital mid-sentence",
+      "input": {
+        "dictated": "I think so",
+        "before": "Yes, ",
+        "after": ""
+      },
+      "expected": "I think so"
+    },
+    {
+      "name": "\"I'll\" keeps its capital mid-sentence",
+      "input": {
+        "dictated": "I'll be late.",
+        "before": "Hey team, ",
+        "after": ""
+      },
+      "expected": "I'll be late."
+    },
+    {
+      "name": "a contraction of \"I\" with a curly apostrophe keeps its capital",
+      "input": {
+        "dictated": "I’m in.",
+        "before": "Sure, ",
+        "after": ""
+      },
+      "expected": "I’m in."
+    },
+    {
+      "name": "a word with an inner capital keeps it",
+      "input": {
+        "dictated": "McKinsey called",
+        "before": "I said ",
+        "after": ""
+      },
+      "expected": "McKinsey called"
+    },
+    {
+      "name": "a name read around the cursor keeps its capital",
+      "input": {
+        "dictated": "Priya, are you free?",
+        "before": "Hi ",
+        "after": "",
+        "properNouns": [
+          "Standup",
+          "Priya"
+        ]
+      },
+      "expected": "Priya, are you free?"
+    },
+    {
+      "name": "a name's possessive keeps its capital",
+      "input": {
+        "dictated": "Priya's draft is in",
+        "before": "And ",
+        "after": "",
+        "properNouns": [
+          "Priya"
+        ]
+      },
+      "expected": "Priya's draft is in"
+    },
+    {
+      "name": "a capitalised word that is not a name read is lowered",
+      "input": {
+        "dictated": "Thanks for that",
+        "before": "Hi Priya, ",
+        "after": "",
+        "properNouns": [
+          "Priya"
+        ]
+      },
+      "expected": "thanks for that"
+    },
+    {
+      "name": "a new line followed by indentation starts a sentence",
+      "input": {
+        "dictated": "Hello there",
+        "before": "Notes\n    ",
+        "after": ""
+      },
+      "expected": "Hello there"
+    },
+    {
+      "name": "a new line followed by a tab starts a sentence",
+      "input": {
+        "dictated": "Hello there",
+        "before": "Notes\n\t",
+        "after": ""
+      },
+      "expected": "Hello there"
+    },
+    {
+      "name": "empty dictation",
+      "input": {
+        "dictated": "",
+        "before": "I said ",
+        "after": ""
+      },
+      "expected": ""
+    }
+  ]
+}

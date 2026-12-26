@@ -1,0 +1,3 @@
+Script:
+- Write Hindi words in Roman letters, the way Hinglish is typed in chat: "हो गया" becomes "ho gaya".
+- An English word that was written in Devanagari is the English word: "वन थाउजेंड" becomes "one thousand".

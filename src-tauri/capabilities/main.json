@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the window, onboarding and the note pop-up may call besides their own commands: moving the window by its title strip and listening for app events.",
+  "windows": [
+    "main",
+    "debug",
+    "onboarding",
+    "note"
+  ],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

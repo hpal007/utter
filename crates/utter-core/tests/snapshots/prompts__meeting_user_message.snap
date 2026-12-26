@@ -1,0 +1,8 @@
+---
+source: crates/utter-core/tests/prompts.rs
+expression: "prompts::meeting::user_message(\"Speaker 1: Can you send the table on Teams today?\\nYou: Yes.\")"
+---
+<<<TRANSCRIPT
+Speaker 1: Can you send the table on Teams today?
+You: Yes.
+TRANSCRIPT

@@ -1,0 +1,103 @@
+{
+  "about": "MeetingNotes: the person's meeting notes as lines timed when first typed, and the reply check for a note filled in from the call. `lines` gives the non-blank lines without a list mark; `timed` gives each line its time, keeping a known line's time and filled-in words, an edited line's time without them, and timing a new line `now`; `cleanFilled` reads the model's reply as one note or null.",
+  "lines": [
+    {
+      "name": "blank lines and list marks go",
+      "input": "- sanity chk special chars b4 prod\n\n  * beat plan from yday  \n• rep didnt come\n- - repeat prev order?",
+      "expected": ["sanity chk special chars b4 prod", "beat plan from yday", "rep didnt come", "repeat prev order?"]
+    },
+    {
+      "name": "a lone mark is no line",
+      "input": "-\n- \nasha owns deck",
+      "expected": ["asha owns deck"]
+    },
+    {
+      "name": "no notes",
+      "input": "  \n\n",
+      "expected": []
+    }
+  ],
+  "timed": [
+    {
+      "name": "a first line is timed now",
+      "input": { "notes": "s", "previous": [], "now": 64.5 },
+      "expected": [{ "text": "s", "at": 64.5, "filled": null }]
+    },
+    {
+      "name": "a line being typed keeps the time of its first letter",
+      "input": { "notes": "sanity chk", "previous": [{ "text": "sanity", "at": 64.5 }], "now": 70 },
+      "expected": [{ "text": "sanity chk", "at": 64.5, "filled": null }]
+    },
+    {
+      "name": "a new line below is timed now and the first keeps its time",
+      "input": { "notes": "sanity chk\nbeat", "previous": [{ "text": "sanity chk", "at": 64.5 }], "now": 101 },
+      "expected": [{ "text": "sanity chk", "at": 64.5, "filled": null }, { "text": "beat", "at": 101, "filled": null }]
+    },
+    {
+      "name": "an unchanged line keeps its filled-in words, an edited one loses them",
+      "input": {
+        "notes": "launch fri\nasha owns deck v2",
+        "previous": [
+          { "text": "launch fri", "at": 10, "filled": "The launch moves to Friday." },
+          { "text": "asha owns deck", "at": 40, "filled": "Asha owns the deck." }
+        ],
+        "now": null
+      },
+      "expected": [
+        { "text": "launch fri", "at": 10, "filled": "The launch moves to Friday." },
+        { "text": "asha owns deck v2", "at": 40, "filled": null }
+      ]
+    },
+    {
+      "name": "a line typed after the call has no time",
+      "input": { "notes": "launch fri\nfollow up mon", "previous": [{ "text": "launch fri", "at": 10 }], "now": null },
+      "expected": [{ "text": "launch fri", "at": 10, "filled": null }, { "text": "follow up mon", "at": null, "filled": null }]
+    },
+    {
+      "name": "a line moved keeps its time",
+      "input": {
+        "notes": "second\nfirst",
+        "previous": [{ "text": "first", "at": 5 }, { "text": "second", "at": 9 }],
+        "now": 30
+      },
+      "expected": [{ "text": "second", "at": 9, "filled": null }, { "text": "first", "at": 5, "filled": null }]
+    },
+    {
+      "name": "a deleted line goes",
+      "input": { "notes": "first", "previous": [{ "text": "first", "at": 5 }, { "text": "second", "at": 9 }], "now": 30 },
+      "expected": [{ "text": "first", "at": 5, "filled": null }]
+    }
+  ],
+  "cleanFilled": [
+    {
+      "name": "a plain sentence",
+      "input": "A sanity check for special characters runs on the table before it moves to production.",
+      "expected": "A sanity check for special characters runs on the table before it moves to production."
+    },
+    {
+      "name": "a label, a mark and quotes go",
+      "input": "Note: - \"The team is clear on yesterday's beat plan.\"",
+      "expected": "The team is clear on yesterday's beat plan."
+    },
+    {
+      "name": "only the first paragraph",
+      "input": "Asha sends the deck today.\n\nI kept the note short because nothing else was said.",
+      "expected": "Asha sends the deck today."
+    },
+    {
+      "name": "lines of one paragraph are joined",
+      "input": "The order repeats last week's.\nMini choco bars go up to eight outers.",
+      "expected": "The order repeats last week's. Mini choco bars go up to eight outers."
+    },
+    {
+      "name": "an empty reply is none",
+      "input": "  \n ",
+      "expected": null
+    },
+    {
+      "name": "a reply that runs on is none",
+      "input": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+      "expected": null
+    }
+  ]
+}

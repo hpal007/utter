@@ -1,0 +1,583 @@
+diff --git a/sherpa-onnx/c-api/c-api.cc b/sherpa-onnx/c-api/c-api.cc
+index 67f0ddb..3f7098c 100644
+--- a/sherpa-onnx/c-api/c-api.cc
++++ b/sherpa-onnx/c-api/c-api.cc
+@@ -38,6 +38,7 @@
+ #include "sherpa-onnx/csrc/speaker-embedding-manager.h"
+ #include "sherpa-onnx/csrc/spoken-language-identification.h"
+ #include "sherpa-onnx/csrc/text-utils.h"
++#include "sherpa-onnx/csrc/vad-model.h"
+ #include "sherpa-onnx/csrc/version.h"
+ #include "sherpa-onnx/csrc/voice-activity-detector.h"
+ #include "sherpa-onnx/csrc/wave-reader.h"
+@@ -1470,6 +1471,49 @@ void SherpaOnnxVoiceActivityDetectorFlush(
+   p->impl->Flush();
+ }
+ 
++struct SherpaOnnxSileroVadProbability {
++  std::unique_ptr<sherpa_onnx::VadModel> impl;
++};
++
++const SherpaOnnxSileroVadProbability *SherpaOnnxCreateSileroVadProbability(
++    const char *model, int32_t num_threads) {
++  sherpa_onnx::VadModelConfig config;
++  config.silero_vad.model = SHERPA_ONNX_OR(model, "");
++  config.silero_vad.window_size = 512;
++  config.sample_rate = 16000;
++  config.num_threads = num_threads > 0 ? num_threads : 1;
++  config.provider = "cpu";
++  if (!config.Validate()) {
++    SHERPA_ONNX_LOGE("Errors in config");
++    return nullptr;
++  }
++
++  auto p = new SherpaOnnxSileroVadProbability;
++  p->impl = sherpa_onnx::VadModel::Create(config);
++  return p;
++}
++
++void SherpaOnnxDestroySileroVadProbability(
++    const SherpaOnnxSileroVadProbability *p) {
++  delete p;
++}
++
++float SherpaOnnxSileroVadProbabilityCompute(
++    const SherpaOnnxSileroVadProbability *p, const float *samples, int32_t n) {
++  if (!p || !samples || n <= 0) {
++    return 0;
++  }
++  return p->impl->Compute(samples, n);
++}
++
++void SherpaOnnxSileroVadProbabilityReset(
++    const SherpaOnnxSileroVadProbability *p) {
++  if (!p) {
++    return;
++  }
++  p->impl->Reset();
++}
++
+ #if SHERPA_ONNX_ENABLE_TTS == 1
+ struct SherpaOnnxOfflineTts {
+   std::unique_ptr<sherpa_onnx::OfflineTts> impl;
+diff --git a/sherpa-onnx/c-api/c-api.h b/sherpa-onnx/c-api/c-api.h
+index 724e678..454abf6 100644
+--- a/sherpa-onnx/c-api/c-api.h
++++ b/sherpa-onnx/c-api/c-api.h
+@@ -2269,6 +2269,34 @@ SHERPA_ONNX_API void SherpaOnnxVoiceActivityDetectorReset(
+ SHERPA_ONNX_API void SherpaOnnxVoiceActivityDetectorFlush(
+     const SherpaOnnxVoiceActivityDetector *p);
+ 
++/** @brief Silero VAD's speech probability for one window at a time, with no
++ * segmenting (added by utter-x). */
++typedef struct SherpaOnnxSileroVadProbability SherpaOnnxSileroVadProbability;
++
++/**
++ * @brief Loads a Silero VAD model at 16 kHz with windows of 512 samples.
++ *
++ * @return nullptr when the model cannot be used. Free it with
++ *         SherpaOnnxDestroySileroVadProbability().
++ */
++SHERPA_ONNX_API const SherpaOnnxSileroVadProbability *
++SherpaOnnxCreateSileroVadProbability(const char *model, int32_t num_threads);
++
++SHERPA_ONNX_API void SherpaOnnxDestroySileroVadProbability(
++    const SherpaOnnxSileroVadProbability *p);
++
++/**
++ * @brief The model's speech probability for `n` samples: for Silero v5 and
++ * later, 64 samples of context followed by a 512-sample window. The model's
++ * state carries over to the next call.
++ */
++SHERPA_ONNX_API float SherpaOnnxSileroVadProbabilityCompute(
++    const SherpaOnnxSileroVadProbability *p, const float *samples, int32_t n);
++
++/** @brief Clears the model's state. */
++SHERPA_ONNX_API void SherpaOnnxSileroVadProbabilityReset(
++    const SherpaOnnxSileroVadProbability *p);
++
+ // ============================================================
+ // For offline Text-to-Speech (i.e., non-streaming TTS)
+ // ============================================================
+diff --git a/sherpa-onnx/csrc/offline-cohere-transcribe-greedy-search-decoder.cc b/sherpa-onnx/csrc/offline-cohere-transcribe-greedy-search-decoder.cc
+index e1d3372..7845039 100644
+--- a/sherpa-onnx/csrc/offline-cohere-transcribe-greedy-search-decoder.cc
++++ b/sherpa-onnx/csrc/offline-cohere-transcribe-greedy-search-decoder.cc
+@@ -62,9 +62,14 @@ OfflineCohereTranscribeGreedySearchDecoder::Decode(
+ 
+   std::vector<int32_t> predicted_tokens;
+ 
+-  // assume at most 6 tokens per second
+-  int32_t num_possible_tokens = num_feature_frames / 100.0 * 6;
+-  num_possible_tokens = std::min<int32_t>(num_possible_tokens, max_seq_len);
++  // Utter: at most 12 tokens per second, at least 32 (6 a second cut short
++  // fast speech and the short turns of a meeting), within the cache past the
++  // prompt.
++  int32_t num_possible_tokens = std::max<int32_t>(
++      32, static_cast<int32_t>(num_feature_frames / 100.0 * 12));
++  num_possible_tokens = std::min<int32_t>(
++      num_possible_tokens,
++      max_seq_len - static_cast<int32_t>(prompt.size()));
+ 
+   token_shape = {1, 1};
+ 
+diff --git a/sherpa-onnx/csrc/offline-cohere-transcribe-model.cc b/sherpa-onnx/csrc/offline-cohere-transcribe-model.cc
+index 751e574..90f3460 100644
+--- a/sherpa-onnx/csrc/offline-cohere-transcribe-model.cc
++++ b/sherpa-onnx/csrc/offline-cohere-transcribe-model.cc
+@@ -154,6 +154,8 @@ class OfflineCohereTranscribeModel::Impl {
+ 
+   int32_t GetMaxSeqLen() const { return max_seq_len_; }
+ 
++  bool IsV2() const { return is_v2_; }
++
+  private:
+   void InitEncoder(void *model_data, size_t model_data_length) {
+     if (model_data) {
+@@ -195,6 +197,7 @@ class OfflineCohereTranscribeModel::Impl {
+           model_type.c_str());
+       SHERPA_ONNX_EXIT(-1);
+     }
++    is_v2_ = Contains(model_type, "cohere-transcribe-2");
+ 
+     auto shape = encoder_sess_->GetOutputTypeInfo(0)
+                      .GetTensorTypeAndShapeInfo()
+@@ -232,7 +235,10 @@ class OfflineCohereTranscribeModel::Impl {
+                       .GetShape()
+                       .back();
+ 
+-    auto shape = decoder_sess_->GetOutputTypeInfo(1)
++    // The self-attention cache input, (layers, batch, kv_heads, max_seq_len,
++    // head_dim): with grouped-query attention (2.0) kv_heads * head_dim is not
++    // the hidden size.
++    auto shape = decoder_sess_->GetInputTypeInfo(1)
+                      .GetTensorTypeAndShapeInfo()
+                      .GetShape();
+ 
+@@ -250,7 +256,8 @@ class OfflineCohereTranscribeModel::Impl {
+ 
+     num_heads_ = shape[2];
+     max_seq_len_ = shape[3];
+-    head_dim_ = hidden_size_ / num_heads_;
++    head_dim_ = shape[4] > 0 ? static_cast<int32_t>(shape[4])
++                             : hidden_size_ / num_heads_;
+ 
+     if (config_.debug) {
+       std::ostringstream os;
+@@ -324,6 +331,7 @@ class OfflineCohereTranscribeModel::Impl {
+   int32_t num_heads_ = 0;
+   int32_t hidden_size_ = 0;
+   int32_t head_dim_ = 0;
++  bool is_v2_ = false;
+   int32_t vocab_size_ = 0;
+ 
+   Ort::Value n_layer_self_k_cache_{nullptr};
+@@ -372,6 +380,8 @@ int32_t OfflineCohereTranscribeModel::GetMaxSeqLen() const {
+   return impl_->GetMaxSeqLen();
+ }
+ 
++bool OfflineCohereTranscribeModel::IsV2() const { return impl_->IsV2(); }
++
+ #if __ANDROID_API__ >= 9
+ template OfflineCohereTranscribeModel::OfflineCohereTranscribeModel(
+     AAssetManager *mgr, const OfflineModelConfig &config);
+diff --git a/sherpa-onnx/csrc/offline-cohere-transcribe-model.h b/sherpa-onnx/csrc/offline-cohere-transcribe-model.h
+index c75be22..f281590 100644
+--- a/sherpa-onnx/csrc/offline-cohere-transcribe-model.h
++++ b/sherpa-onnx/csrc/offline-cohere-transcribe-model.h
+@@ -82,6 +82,10 @@ class OfflineCohereTranscribeModel {
+   OrtAllocator *Allocator() const;
+   int32_t GetMaxSeqLen() const;
+ 
++  // Utter: Cohere Transcribe 2.0 (model_type "cohere-transcribe-2..."): GQA
++  // self-attention and the 6-token prompt.
++  bool IsV2() const;
++
+  private:
+   class Impl;
+   std::unique_ptr<Impl> impl_;
+diff --git a/sherpa-onnx/csrc/offline-recognizer-cohere-transcribe-impl.h b/sherpa-onnx/csrc/offline-recognizer-cohere-transcribe-impl.h
+index 8b91c23..93ba44b 100644
+--- a/sherpa-onnx/csrc/offline-recognizer-cohere-transcribe-impl.h
++++ b/sherpa-onnx/csrc/offline-recognizer-cohere-transcribe-impl.h
+@@ -115,6 +115,7 @@ class OfflineRecognizerCohereTranscribeImpl : public OfflineRecognizerImpl {
+ 
+     if (language.empty()) {
+       SHERPA_ONNX_LOGE("Please specify a language for Cohere Transcribe");
++      SetFailed(s);
+       return;
+     }
+     if (!IsValidCohereTranscribeLanguage(language)) {
+@@ -123,6 +124,7 @@ class OfflineRecognizerCohereTranscribeImpl : public OfflineRecognizerImpl {
+           "Supported values: ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, "
+           "vi, zh",
+           language.c_str());
++      SetFailed(s);
+       return;
+     }
+ 
+@@ -133,6 +135,19 @@ class OfflineRecognizerCohereTranscribeImpl : public OfflineRecognizerImpl {
+         "use_punct", config_.model_config.cohere_transcribe.use_punct);
+ 
+     std::vector<std::string> prompt_str;
++    if (model_->IsV2()) {
++      // Utter: 2.0's prompt, as its processor builds it: "▁", context,
++      // transcript, punctuation, the mode ("clean", the default, or the
++      // stream option mode=verbatim), the language.
++      prompt_str.emplace_back("\xe2\x96\x81");
++      prompt_str.emplace_back("<|startofcontext|>");
++      prompt_str.emplace_back("<|startoftranscript|>");
++      prompt_str.emplace_back("<|pnc|>");
++      prompt_str.emplace_back(s->GetOption("mode") == "verbatim"
++                                  ? "<|verbatim|>"
++                                  : "<|clean|>");
++      prompt_str.push_back(std::string("<|") + language + "|>");
++    } else {
+     prompt_str.reserve(9);
+     prompt_str.emplace_back("<|startofcontext|>");
+     prompt_str.emplace_back("<|startoftranscript|>");
+@@ -152,6 +167,7 @@ class OfflineRecognizerCohereTranscribeImpl : public OfflineRecognizerImpl {
+     }
+     prompt_str.emplace_back("<|notimestamp|>");
+     prompt_str.emplace_back("<|nodiarize|>");
++    }
+ 
+     std::vector<int64_t> prompt_ids;
+     prompt_ids.reserve(prompt_str.size());
+@@ -197,10 +213,19 @@ class OfflineRecognizerCohereTranscribeImpl : public OfflineRecognizerImpl {
+           "\n\nCaught exception:\n\n%s\n\nReturn an empty result. Number of "
+           "input frames: %d.",
+           ex.what(), num_frames);
++      SetFailed(s);
+       return;
+     }
+   }
+ 
++  // Utter: a read that failed is marked, so the caller can tell it from one
++  // that heard nothing: lang "<|error|>", empty text.
++  static void SetFailed(OfflineStream *s) {
++    OfflineRecognitionResult r;
++    r.lang = "<|error|>";
++    s->SetResult(r);
++  }
++
+  private:
+   OfflineRecognitionResult Convert(
+       const OfflineCohereTranscribeDecoderResult &src,
+diff --git a/sherpa-onnx/csrc/online-recognizer-transducer-nemo-impl.h b/sherpa-onnx/csrc/online-recognizer-transducer-nemo-impl.h
+index de88e7d..8423cf2 100644
+--- a/sherpa-onnx/csrc/online-recognizer-transducer-nemo-impl.h
++++ b/sherpa-onnx/csrc/online-recognizer-transducer-nemo-impl.h
+@@ -531,6 +531,15 @@ class OnlineRecognizerTransducerNeMoImpl : public OnlineRecognizerImpl {
+     }
+ 
+     InitLanguageTagTokenIds();
++
++    if (decoder_) {
++      std::vector<uint8_t> scripts(vocab_size, 0);
++      for (int32_t id = 0; id != vocab_size; ++id) {
++        scripts[id] =
++            OnlineTransducerGreedySearchNeMoDecoder::ScriptsOf(symbol_table_[id]);
++      }
++      decoder_->SetTokenScripts(std::move(scripts));
++    }
+   }
+ 
+  private:
+diff --git a/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.cc b/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.cc
+index 8c2884f..72f7a6d 100644
+--- a/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.cc
++++ b/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.cc
+@@ -7,9 +7,13 @@
+ 
+ #include <algorithm>
+ #include <iterator>
++#include <limits>
++#include <string>
++#include <tuple>
+ #include <utility>
+ #include <vector>
+ 
++#include "sherpa-onnx/csrc/context-graph.h"
+ #include "sherpa-onnx/csrc/macros.h"
+ #include "sherpa-onnx/csrc/math.h"
+ #include "sherpa-onnx/csrc/online-stream.h"
+@@ -17,6 +21,70 @@
+ 
+ namespace sherpa_onnx {
+ 
++namespace {
++
++constexpr uint8_t kLatin = 1;
++constexpr uint8_t kDevanagari = 2;
++constexpr uint8_t kOther = 4;
++constexpr uint8_t kAscii = 8;       // has an ASCII letter
++constexpr uint8_t kWordStart = 16;  // begins a word
++
++uint8_t ScriptOf(uint32_t cp) {
++  if (cp < 0xC0 || cp == 0x2581 || (cp >= 0x2000 && cp <= 0x206F) ||
++      (cp >= 0x20A0 && cp <= 0x20CF) || cp == 0xD7 || cp == 0xF7) {
++    return 0;  // ASCII, Latin-1 punctuation, the word-boundary mark, ₹
++  }
++  if (cp <= 0x024F || (cp >= 0x0300 && cp <= 0x036F) ||
++      (cp >= 0x1E00 && cp <= 0x1EFF)) {
++    return kLatin;
++  }
++  if ((cp >= 0x0900 && cp <= 0x097F) || (cp >= 0xA8E0 && cp <= 0xA8FF) ||
++      (cp >= 0x1CD0 && cp <= 0x1CFF)) {
++    return kDevanagari;
++  }
++  return kOther;
++}
++
++// The script bits a stream's "scripts" option allows; 0xFF when it is unset.
++uint8_t AllowedScripts(const std::string &option) {
++  if (option.empty()) {
++    return 0xFF;
++  }
++  std::string list = "," + option + ",";
++  uint8_t allowed = 0;
++  if (list.find(",latin,") != std::string::npos) allowed |= kLatin;
++  if (list.find(",devanagari,") != std::string::npos) allowed |= kDevanagari;
++  return allowed | kAscii | kWordStart;
++}
++
++}  // namespace
++
++uint8_t OnlineTransducerGreedySearchNeMoDecoder::ScriptsOf(
++    const std::string &text) {
++  if (text.size() > 2 && text.front() == '<' && text.back() == '>') {
++    return 0;
++  }
++  // The symbol table hands word-start pieces over with a space for "▁".
++  uint8_t bits = (text.size() > 1 && text[0] == ' ') ||
++                         text.rfind("\xE2\x96\x81", 0) == 0
++                     ? kWordStart
++                     : 0;
++  for (size_t i = 0; i < text.size();) {
++    auto byte = static_cast<unsigned char>(text[i]);
++    int32_t extra = byte < 0x80 ? 0 : byte < 0xE0 ? 1 : byte < 0xF0 ? 2 : 3;
++    uint32_t cp = extra == 0 ? byte : byte & (0x3F >> extra);
++    for (int32_t k = 1; k <= extra && i + k < text.size(); ++k) {
++      cp = (cp << 6) | (static_cast<unsigned char>(text[i + k]) & 0x3F);
++    }
++    bits |= ScriptOf(cp);
++    if ((cp | 0x20) >= 'a' && (cp | 0x20) <= 'z') {
++      bits |= kAscii;
++    }
++    i += extra + 1;
++  }
++  return bits;
++}
++
+ static Ort::Value BuildDecoderInput(int32_t token, OrtAllocator *allocator) {
+   std::array<int64_t, 2> shape{1, 1};
+ 
+@@ -32,7 +100,9 @@ static Ort::Value BuildDecoderInput(int32_t token, OrtAllocator *allocator) {
+ 
+ static void DecodeOne(const float *encoder_out, int32_t num_rows,
+                       int32_t num_cols, OnlineTransducerNeMoModel *model,
+-                      float blank_penalty, OnlineStream *s) {
++                      float blank_penalty,
++                      const std::vector<uint8_t> &token_scripts,
++                      OnlineStream *s) {
+   auto memory_info =
+       Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
+ 
+@@ -41,6 +111,48 @@ static void DecodeOne(const float *encoder_out, int32_t num_rows,
+ 
+   auto &r = s->GetResult();
+ 
++  // Before the stream's first token, blank must lead the best other token by
++  // more than this for nothing to be emitted; set per stream, 0 by default.
++  float first_token_blank_penalty =
++      s->GetOptionFloat("first_token_blank_penalty", 0.0f);
++
++  // A Devanagari word start gives way to the best English word start that
++  // trails it by no more than this; set per stream, 0 by default.
++  float english_word_margin = s->GetOptionFloat("english_word_margin", 0.0f);
++  std::vector<int32_t> english_starts;
++  if (english_word_margin > 0) {
++    for (int32_t id = 0; id < static_cast<int32_t>(token_scripts.size());
++         ++id) {
++      if (token_scripts[id] == (kAscii | kWordStart)) {
++        english_starts.push_back(id);
++      }
++    }
++  }
++
++  // Tokens written in a script the stream's "scripts" option leaves out.
++  std::vector<int32_t> excluded;
++  uint8_t allowed = AllowedScripts(s->GetOption("scripts"));
++  if (allowed != 0xFF) {
++    for (int32_t id = 0; id < static_cast<int32_t>(token_scripts.size());
++         ++id) {
++      if (token_scripts[id] & ~allowed) {
++        excluded.push_back(id);
++      }
++    }
++  }
++
++  // Where the stream's hotwords stand after the tokens so far: rebuilt from
++  // them, so a reset stream starts at the root.
++  const auto &context_graph = s->GetContextGraph();
++  const ContextState *context_state = nullptr;
++  if (context_graph != nullptr) {
++    context_state = context_graph->Root();
++    for (int32_t token : r.tokens) {
++      context_state = std::get<1>(context_graph->ForwardOneStep(
++          context_state, token, false /*strict mode*/));
++    }
++  }
++
+   auto decoder_input = BuildDecoderInput(
+       r.tokens.empty() ? blank_id : r.tokens.back(), model->Allocator());
+ 
+@@ -78,8 +190,46 @@ static void DecodeOne(const float *encoder_out, int32_t num_rows,
+       if (blank_penalty > 0) {
+         p_logit[blank_id] -= blank_penalty;
+       }
++      if (first_token_blank_penalty > 0 && r.tokens.empty()) {
++        p_logit[blank_id] -= first_token_blank_penalty;
++      }
++      for (int32_t id : excluded) {
++        p_logit[id] = std::numeric_limits<float>::lowest();
++      }
++
++      // The tokens that continue a hotword from here rank higher by their
++      // context-graph score; the logits are restored before the log
++      // probability is read, so ys_probs stay acoustic.
++      std::vector<std::pair<int32_t, float>> boosted;
++      if (context_state != nullptr) {
++        for (const auto &pair : context_state->next) {
++          int32_t id = pair.first;
++          if (id >= 0 && id < vocab_size &&
++              p_logit[id] != std::numeric_limits<float>::lowest()) {
++            boosted.emplace_back(id, p_logit[id]);
++            p_logit[id] += pair.second->token_score;
++          }
++        }
++      }
+ 
+       int32_t y = MaxElementIndex(p_logit, vocab_size);
++      // Whether a token is emitted is left as decided; only which word start.
++      if (y != blank_id && !english_starts.empty() &&
++          (token_scripts[y] & kDevanagari) && (token_scripts[y] & kWordStart)) {
++        int32_t best = english_starts[0];
++        for (int32_t id : english_starts) {
++          if (p_logit[id] > p_logit[best]) {
++            best = id;
++          }
++        }
++        if (p_logit[best] >= p_logit[y] - english_word_margin) {
++          y = best;
++        }
++      }
++
++      for (const auto &b : boosted) {
++        p_logit[b.first] = b.second;
++      }
+ 
+       // Apply LogSoftmax and get log probability for selected token
+       LogSoftmax(p_logit, vocab_size);
+@@ -91,6 +241,10 @@ static void DecodeOne(const float *encoder_out, int32_t num_rows,
+         r.timestamps.push_back(t + r.frame_offset);
+         r.ys_probs.push_back(log_prob);
+         r.num_trailing_blanks = 0;
++        if (context_state != nullptr) {
++          context_state = std::get<1>(context_graph->ForwardOneStep(
++              context_state, y, false /*strict mode*/));
++        }
+ 
+         decoder_input = BuildDecoderInput(y, model->Allocator());
+ 
+@@ -130,7 +284,8 @@ void OnlineTransducerGreedySearchNeMoDecoder::Decode(Ort::Value encoder_out,
+   for (int32_t i = 0; i != batch_size; ++i) {
+     const float *this_p = p + dim1 * dim2 * i;
+ 
+-    DecodeOne(this_p, dim1, dim2, model_, blank_penalty_, ss[i]);
++    DecodeOne(this_p, dim1, dim2, model_, blank_penalty_, token_scripts_,
++              ss[i]);
+   }
+ }
+ 
+diff --git a/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.h b/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.h
+index f175795..269b238 100644
+--- a/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.h
++++ b/sherpa-onnx/csrc/online-transducer-greedy-search-nemo-decoder.h
+@@ -6,6 +6,8 @@
+ #ifndef SHERPA_ONNX_CSRC_ONLINE_TRANSDUCER_GREEDY_SEARCH_NEMO_DECODER_H_
+ #define SHERPA_ONNX_CSRC_ONLINE_TRANSDUCER_GREEDY_SEARCH_NEMO_DECODER_H_
+ 
++#include <cstdint>
++#include <string>
+ #include <vector>
+ 
+ #include "sherpa-onnx/csrc/online-transducer-decoder.h"
+@@ -23,6 +25,20 @@ class OnlineTransducerGreedySearchNeMoDecoder
+                                           float blank_penalty)
+       : model_(model), blank_penalty_(blank_penalty) {}
+ 
++  // The scripts each token's text is written in, one entry per token id: a
++  // bit per script in ScriptOf (nemo decoder .cc). A stream's "scripts"
++  // option, a comma-separated list of "latin" and "devanagari", keeps tokens
++  // written in any other script from being emitted.
++  void SetTokenScripts(std::vector<uint8_t> scripts) override {
++    token_scripts_ = std::move(scripts);
++  }
++
++  // The script bits of a token's text (none for ASCII, punctuation, digits,
++  // the word-boundary mark and special tokens such as <blk>), plus whether it
++  // has an ASCII letter and whether it begins a word. A stream's
++  // "english_word_margin" option uses the last two.
++  static uint8_t ScriptsOf(const std::string &text);
++
+   // @param n number of elements in ss
+   void Decode(Ort::Value encoder_out, OnlineStream **ss,
+               int32_t n) const override;
+@@ -30,6 +46,7 @@ class OnlineTransducerGreedySearchNeMoDecoder
+  private:
+   OnlineTransducerNeMoModel *model_;  // Not owned
+   float blank_penalty_;
++  std::vector<uint8_t> token_scripts_;
+ };
+ 
+ }  // namespace sherpa_onnx
+diff --git a/sherpa-onnx/csrc/online-transducer-nemo-decoder.h b/sherpa-onnx/csrc/online-transducer-nemo-decoder.h
+index c4396ba..b81b1a8 100644
+--- a/sherpa-onnx/csrc/online-transducer-nemo-decoder.h
++++ b/sherpa-onnx/csrc/online-transducer-nemo-decoder.h
+@@ -6,6 +6,7 @@
+ #define SHERPA_ONNX_CSRC_ONLINE_TRANSDUCER_NEMO_DECODER_H_
+ 
+ #include <cstdint>
++#include <vector>
+ 
+ #include "onnxruntime_cxx_api.h"  // NOLINT
+ 
+@@ -20,6 +21,10 @@ class OnlineTransducerNeMoDecoder {
+  public:
+   virtual ~OnlineTransducerNeMoDecoder() = default;
+ 
++  // The scripts each token is written in (greedy search only; see
++  // OnlineTransducerGreedySearchNeMoDecoder). Other decoders ignore them.
++  virtual void SetTokenScripts(std::vector<uint8_t> /*scripts*/) {}
++
+   /** Run decoding given the output from the encoder model.
+    *
+    * @param encoder_out A 3-D tensor of shape (batch_size, T, encoder_out_dim)
+diff --git a/sherpa-onnx/csrc/utils.cc b/sherpa-onnx/csrc/utils.cc
+index a7f0cd9..ad38ac3 100644
+--- a/sherpa-onnx/csrc/utils.cc
++++ b/sherpa-onnx/csrc/utils.cc
+@@ -164,7 +164,9 @@ bool EncodeHotwords(std::istream &is, const std::string &modeling_unit,
+     oss.clear();
+     oss.str("");
+     while (piss >> word) {
+-      if (pretokenized) {
++      if (pretokenized || modeling_unit == "tokens") {
++        // "tokens": already the model's own tokens, space-separated, also
++        // where a phrase does not start on a word-start piece.
+         oss << " " << word;
+       } else if (modeling_unit == "cjkchar") {
+         for (const auto &w : SplitUtf8(word)) {

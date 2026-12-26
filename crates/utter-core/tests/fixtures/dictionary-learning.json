@@ -1,0 +1,130 @@
+{
+  "about": "DictionaryLearning.decision: what to do with a word the person corrected to (`phrase`, with `heard` as the transcriber wrote it) or, with no `heard`, a name seen on screen and then dictated. `entries` are learned boost words with their `heardForms`; `forgotten` are words deleted by hand. The result is `learn`, `skipKnown`, `skipForgotten`, `skipPunctuation`, `skipEveryday` or `addHeardForm:<word>:<form>`. A correction that changes only punctuation or spacing, or that writes only lowercase words found in `everyday` (the language's own dictionary), is not learned.",
+  "decision": [
+    {
+      "name": "a new correction is learned",
+      "input": { "phrase": "Telaara", "heard": "Telara", "entries": [], "forgotten": [] },
+      "expected": "learn"
+    },
+    {
+      "name": "a known word heard a new way gains the form",
+      "input": {
+        "phrase": "Telaara",
+        "heard": "Tilara",
+        "entries": [{ "word": "Telaara", "heardForms": ["Telara"] }],
+        "forgotten": []
+      },
+      "expected": "addHeardForm:Telaara:Tilara"
+    },
+    {
+      "name": "a known word heard the same way again counts the form",
+      "input": {
+        "phrase": "telaara",
+        "heard": "Telara",
+        "entries": [{ "word": "Telaara", "heardForms": ["Telara"] }],
+        "forgotten": []
+      },
+      "expected": "addHeardForm:Telaara:Telara"
+    },
+    {
+      "name": "a correction heard as the word itself is known",
+      "input": {
+        "phrase": "Telaara",
+        "heard": "telaara",
+        "entries": [{ "word": "Telaara", "heardForms": [] }],
+        "forgotten": []
+      },
+      "expected": "skipKnown"
+    },
+    {
+      "name": "the heard form is itself a dictionary word",
+      "input": {
+        "phrase": "Telar",
+        "heard": "Telaara",
+        "entries": [{ "word": "Telaara", "heardForms": [] }],
+        "forgotten": []
+      },
+      "expected": "skipKnown"
+    },
+    {
+      "name": "the heard form already belongs to another word",
+      "input": {
+        "phrase": "Telar",
+        "heard": "Telara",
+        "entries": [{ "word": "Telaara", "heardForms": ["Telara"] }],
+        "forgotten": []
+      },
+      "expected": "skipKnown"
+    },
+    {
+      "name": "a forgotten word stays out",
+      "input": { "phrase": "Telaara", "heard": "Telara", "entries": [], "forgotten": ["telaara"] },
+      "expected": "skipForgotten"
+    },
+    {
+      "name": "a correction heard as a forgotten word stays out",
+      "input": { "phrase": "Telar", "heard": "Telaara", "entries": [], "forgotten": ["Telaara"] },
+      "expected": "skipForgotten"
+    },
+    {
+      "name": "known beats forgotten, since adding a word back unforgets it",
+      "input": {
+        "phrase": "Telaara",
+        "heard": "Telara",
+        "entries": [{ "word": "Telaara", "heardForms": [] }],
+        "forgotten": ["Telaara"]
+      },
+      "expected": "addHeardForm:Telaara:Telara"
+    },
+    {
+      "name": "a screen name that is new is learned",
+      "input": { "phrase": "Punit", "entries": [], "forgotten": [] },
+      "expected": "learn"
+    },
+    {
+      "name": "a screen name already in the dictionary is known",
+      "input": { "phrase": "punit", "entries": [{ "word": "Punit", "heardForms": [] }], "forgotten": [] },
+      "expected": "skipKnown"
+    },
+    {
+      "name": "a screen name deleted by hand stays out",
+      "input": { "phrase": "Punit", "entries": [], "forgotten": ["punit"] },
+      "expected": "skipForgotten"
+    },
+    {
+      "name": "a full stop in place of a space is no word misheard",
+      "input": { "phrase": "that.1", "heard": "that 1", "entries": [], "forgotten": [] },
+      "expected": "skipPunctuation"
+    },
+    {
+      "name": "a question mark in place of a space is no word misheard",
+      "input": { "phrase": "differ?2", "heard": "differ 2", "entries": [], "forgotten": [] },
+      "expected": "skipPunctuation"
+    },
+    {
+      "name": "a change of case is a spelling, not punctuation",
+      "input": { "phrase": "Todo", "heard": "to do", "entries": [], "forgotten": [], "everyday": ["todo"] },
+      "expected": "learn"
+    },
+    {
+      "name": "one everyday word written for another is not learned",
+      "input": { "phrase": "line", "heard": "slide", "entries": [], "forgotten": [], "everyday": ["line", "slide"] },
+      "expected": "skipEveryday"
+    },
+    {
+      "name": "an everyday word misheard as another is not learned either",
+      "input": { "phrase": "goes", "heard": "goals", "entries": [], "forgotten": [], "everyday": ["goes", "goals"] },
+      "expected": "skipEveryday"
+    },
+    {
+      "name": "a word the dictionary lacks is learned",
+      "input": { "phrase": "nemotron", "heard": "pneumotron", "entries": [], "forgotten": [], "everyday": ["line"] },
+      "expected": "learn"
+    },
+    {
+      "name": "an everyday word written with a capital is learned",
+      "input": { "phrase": "Whisper", "heard": "whisper", "entries": [], "forgotten": [], "everyday": ["whisper"] },
+      "expected": "learn"
+    }
+  ]
+}

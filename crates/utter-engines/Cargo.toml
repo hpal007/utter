@@ -1,0 +1,52 @@
+[package]
+name = "utter-engines"
+description = "Speech models, echo cancelling, the llama-server helper and cloud providers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+# tests/golden.rs: decode a downloaded package's test clips (testing.md, "Audio golden files");
+# tests/meeting_notes.rs: write up the Hinglish meetings with a summary model (testing.md,
+# "Meeting write-up golden set").
+golden = []
+
+[build-dependencies]
+cc = { workspace = true }
+
+[dependencies]
+bzip2 = { workspace = true }
+ort = { workspace = true }
+realfft = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sherpa-onnx = { workspace = true }
+tar = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utter-core = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+hound = { workspace = true }
+
+[lints]
+workspace = true

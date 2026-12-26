@@ -1,0 +1,311 @@
+{
+  "about": "Replacements. A rule is `word`, `kind` (`replacement` or `boost`) and, for a replacement, `write`. `apply` replaces each replacement's word with its `write`: whole-word, case-insensitive, longest first, in one pass, never inside a `[[S1]]` marker. `applyCounting` also gives the words of the rules that changed something, sorted. `boostsUsed` gives the boost words that appear whole-word, any case, sorted.",
+  "apply": [
+    {
+      "name": "whole phrase, any case",
+      "input": {
+        "text": "open Vee Ess Code now",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          }
+        ]
+      },
+      "expected": "open VS Code now"
+    },
+    {
+      "name": "not inside a longer word",
+      "input": {
+        "text": "the signal is fine",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          }
+        ]
+      },
+      "expected": "the signal is fine"
+    },
+    {
+      "name": "a plain word",
+      "input": {
+        "text": "my sig here",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          }
+        ]
+      },
+      "expected": "my signature here"
+    },
+    {
+      "name": "no rules",
+      "input": {
+        "text": "untouched",
+        "rules": []
+      },
+      "expected": "untouched"
+    },
+    {
+      "name": "a marker is left alone",
+      "input": {
+        "text": "keep [[S1]] and s1",
+        "rules": [
+          {
+            "word": "s1",
+            "kind": "replacement",
+            "write": "Series One"
+          }
+        ]
+      },
+      "expected": "keep [[S1]] and Series One"
+    },
+    {
+      "name": "one rule's output is not rewritten",
+      "input": {
+        "text": "use gee pee tee for four",
+        "rules": [
+          {
+            "word": "gee pee tee",
+            "kind": "replacement",
+            "write": "GPT four"
+          },
+          {
+            "word": "four",
+            "kind": "replacement",
+            "write": "4"
+          }
+        ]
+      },
+      "expected": "use GPT four for 4"
+    }
+  ],
+  "applyCounting": [
+    {
+      "name": "one rule fires",
+      "input": {
+        "text": "open Vee Ess Code now",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": {
+        "text": "open VS Code now",
+        "used": [
+          "vee ess code"
+        ]
+      }
+    },
+    {
+      "name": "nothing fires",
+      "input": {
+        "text": "nothing here",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": {
+        "text": "nothing here",
+        "used": []
+      }
+    },
+    {
+      "name": "two rules fire",
+      "input": {
+        "text": "my sig and vee ess code",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": {
+        "text": "my signature and VS Code",
+        "used": [
+          "sig",
+          "vee ess code"
+        ]
+      }
+    }
+  ],
+  "boostsUsed": [
+    {
+      "name": "any case",
+      "input": {
+        "text": "ask aysha",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": [
+        "Aysha"
+      ]
+    },
+    {
+      "name": "not inside a longer word",
+      "input": {
+        "text": "the ayshan coast",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "the word came back",
+      "input": {
+        "text": "hello Aysha",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": [
+        "Aysha"
+      ]
+    },
+    {
+      "name": "absent",
+      "input": {
+        "text": "hello there",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "upper case",
+      "input": {
+        "text": "AYSHA shouted",
+        "rules": [
+          {
+            "word": "vee ess code",
+            "kind": "replacement",
+            "write": "VS Code"
+          },
+          {
+            "word": "sig",
+            "kind": "replacement",
+            "write": "signature"
+          },
+          {
+            "word": "Aysha",
+            "kind": "boost"
+          }
+        ]
+      },
+      "expected": [
+        "Aysha"
+      ]
+    }
+  ]
+}

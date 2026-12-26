@@ -1,0 +1,200 @@
+/* Settings → AI & Models' Add and Edit sheet (Models-manage.html): the delete dialog's card, wider,
+   with labelled rows split by hairlines, Settings' lists and outlined buttons. */
+.sheet-back {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--scrim);
+}
+
+.model-sheet {
+  width: min(500px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 20px 22px 16px;
+  border-radius: var(--r-card);
+  background: var(--sheet);
+  box-shadow: 0 0 0 0.5px var(--border), 0 24px 60px -12px var(--shadow);
+  color: var(--ink);
+  font: 400 var(--t-ui) / 1.45 var(--font-ui);
+}
+
+.model-sheet h2 {
+  margin: 0 0 8px;
+  font: 600 var(--t-section) / 1.3 var(--font-ui);
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 34px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--separator);
+}
+
+.sheet-label {
+  width: 96px;
+  flex: none;
+}
+
+.sheet-value {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-file .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-file-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sheet-file-name > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sheet-file-name b {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-sheet .dim {
+  color: var(--ink-2);
+}
+
+.model-sheet .problem,
+.sheet-problem {
+  color: var(--problem);
+}
+
+.model-sheet .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--t-small);
+}
+
+input.sheet-field {
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-control);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 var(--t-ui) / 1 var(--font-ui);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input.sheet-field:focus-visible,
+.model-sheet select:focus-visible,
+.model-sheet button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+.sheet-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sheet-choice .picker,
+.sheet-choice .picker select {
+  width: 100%;
+  max-width: none;
+}
+
+.model-sheet .picker .icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.sheet-about {
+  font-size: var(--t-small);
+}
+
+.sheet-about:empty {
+  display: none;
+}
+
+.sheet-hint {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.sheet-problem {
+  margin: 8px 0 0;
+}
+
+.sheet-problem:empty {
+  display: none;
+}
+
+.sheet-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.sheet-waits {
+  flex: 1;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.model-sheet button {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-control);
+  background: var(--field);
+  box-shadow: none;
+  color: var(--ink);
+  font: 400 var(--t-ui) / 1 var(--font-ui);
+}
+
+.model-sheet button:hover:not(:disabled) {
+  background: var(--fill);
+}
+
+.model-sheet button.sheet-small {
+  flex: none;
+  padding: 0 12px;
+}
+
+.model-sheet button.sheet-go {
+  border-color: var(--strong);
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.model-sheet button.sheet-go:hover:not(:disabled) {
+  background: var(--strong);
+}
+
+.model-sheet button:disabled {
+  opacity: 0.4;
+}

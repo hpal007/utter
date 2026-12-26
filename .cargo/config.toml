@@ -1,0 +1,10 @@
+# sherpa-onnx-sys links the libraries `make vendor` built: the pinned release with our patch
+# (reference/guides/speech.md, "Linking and ONNX Runtime"). The folder's revision
+# changes with the patch, so Cargo rebuilds sherpa-onnx-sys against the new libraries.
+[env]
+SHERPA_ONNX_LIB_DIR = { value = "vendor/sherpa-onnx/lib-r9", relative = true }
+
+# The static C runtime on Windows, as sherpa-onnx's and WebRTC's libraries are built (`/MT`), so
+# every binary and test links one runtime (fetch_native.py, fetch_aec.py).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,152 @@
+/* Meeting folders: the write-up's Folder menu (the row menu's look, meeting-delete.css), the
+   Manage folders dialog (the delete dialog's look) and the series tick under the Folder row. */
+.folder-menu {
+  min-width: 220px;
+}
+
+.folder-menu .menu-tick .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--ink);
+}
+
+.folder-menu .menu-line {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--separator);
+}
+
+.folder-new {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 8px;
+}
+
+.folder-new[hidden] {
+  display: none;
+}
+
+.folder-new .icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--icon);
+}
+
+input.folder-name-field {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-control);
+  background: var(--field);
+  color: var(--ink);
+  font: 400 var(--t-ui) / 1 var(--font-ui);
+}
+
+input.folder-name-field:focus {
+  outline: 2px solid var(--link);
+  outline-offset: -1px;
+}
+
+.folders-dialog {
+  width: min(420px, 100%);
+}
+
+.folders-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+}
+
+.folder-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  border-top: 1px solid var(--separator);
+}
+
+.folder-line:first-child {
+  border-top: 0;
+}
+
+.folder-line > .icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--icon);
+}
+
+.folder-line-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-line-count {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-ask {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  color: var(--ink);
+}
+
+.folder-line button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  box-shadow: none;
+  font: 400 var(--t-small) / 1 var(--font-ui);
+}
+
+.folder-line button.folder-act {
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+}
+
+.folder-line button.folder-act:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.folder-line button.delete-cancel {
+  border: 1px solid var(--field-line);
+  background: var(--field);
+  color: var(--ink);
+}
+
+.folder-line button.delete-go {
+  border: 1px solid var(--strong);
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+/* The series tick under the Folder row. */
+label.folder-series {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+label.folder-series input {
+  margin: 0;
+  accent-color: var(--strong);
+}
+
+.folder-menu .menu-tick {
+  width: 14px;
+}

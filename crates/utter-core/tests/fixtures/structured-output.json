@@ -1,0 +1,119 @@
+{
+  "about": "StructuredOutput: where a spoken list starts, and rendering the lists cleanup writes. `wordCount` counts whitespace-separated words. `enumerationStart` is the index of the word where a spoken enumeration starts, the input split at single spaces, null when there is none. `render` turns `<ol>`/`<ul>`/`<li>` markup into `1. ` and `- ` lines.",
+  "wordCount": [
+    {
+      "name": "mixed whitespace",
+      "input": "one two  three\nfour",
+      "expected": 4
+    },
+    {
+      "name": "only spaces",
+      "input": "   ",
+      "expected": 0
+    },
+    {
+      "name": "a short enumeration",
+      "input": "Two rules. First, they should be round. Second, they should be easily carried.",
+      "expected": 13
+    },
+    {
+      "name": "plain prose",
+      "input": "Give me a small basket I can use as a picnic box. It should be round and easily carried.",
+      "expected": 19
+    }
+  ],
+  "enumerationStart": [
+    {
+      "name": "a lead-in then a list",
+      "input": "Let's say I want to plant three things first would be a rose second could be",
+      "expected": 6
+    },
+    {
+      "name": "a count phrase",
+      "input": "I have a couple of ideas, first the menu",
+      "expected": 2
+    },
+    {
+      "name": "ordinals from the start",
+      "input": "First, the menu. Then, secondly, the page",
+      "expected": 0
+    },
+    {
+      "name": "one ordinal and no count",
+      "input": "we are free to walk around the three ponds first",
+      "expected": null
+    }
+  ],
+  "render": [
+    {
+      "name": "a good list",
+      "input": "Two rules.<ol><li>They should be round.</li><li>They should be easily carried.</li></ol>",
+      "expected": "Two rules.\n1. They should be round.\n2. They should be easily carried."
+    },
+    {
+      "name": "an ordered list",
+      "input": "<ol><li>By the height</li><li>By colour</li></ol>",
+      "expected": "1. By the height\n2. By colour"
+    },
+    {
+      "name": "an unordered list",
+      "input": "<ul><li>Download</li><li>Cancel</li><li>Remove</li></ul>",
+      "expected": "- Download\n- Cancel\n- Remove"
+    },
+    {
+      "name": "a lead-in, a list and a closing line",
+      "input": "For the tall plants, give two ways of sorting:\n\n<ol>\n<li>By the height</li>\n<li>By colour (how bright that flower looks)</li>\n</ol>\n\nIf she has a bright flower, she would know where she put it.",
+      "expected": "For the tall plants, give two ways of sorting:\n1. By the height\n2. By colour (how bright that flower looks)\nIf she has a bright flower, she would know where she put it."
+    },
+    {
+      "name": "prose",
+      "input": "Drop the second basket. Not needed now.",
+      "expected": "Drop the second basket. Not needed now."
+    },
+    {
+      "name": "a paragraph break",
+      "input": "Water the second pot and the fourth pot.\n\nMy new plant was this.",
+      "expected": "Water the second pot and the fourth pot.\n\nMy new plant was this."
+    },
+    {
+      "name": "too many newlines",
+      "input": "A.\n\n\n\nB.",
+      "expected": "A.\n\nB."
+    },
+    {
+      "name": "a one-item list",
+      "input": "<ol><li>One</li></ol>",
+      "expected": "1. One"
+    },
+    {
+      "name": "a list between lines",
+      "input": "Intro:\n<ul>\n<li>A</li>\n<li>B</li>\n</ul>\nOutro.",
+      "expected": "Intro:\n- A\n- B\nOutro."
+    },
+    {
+      "name": "an orphaned item",
+      "input": "<li>orphaned</li>",
+      "expected": "orphaned"
+    },
+    {
+      "name": "an empty list",
+      "input": "<ol></ol>Just prose.",
+      "expected": "Just prose."
+    },
+    {
+      "name": "other tags",
+      "input": "Wrap it in a <div> and give the <span> a class.",
+      "expected": "Wrap it in a <div> and give the <span> a class."
+    },
+    {
+      "name": "unclosed markup",
+      "input": "<ol><li>First<li>Second",
+      "expected": "1. First\n2. Second"
+    },
+    {
+      "name": "a lead-in sentence",
+      "input": "On the garden wall I meant to hang a few things.<ol><li>It looks very plain.</li><li>Use a lamp, not a candle.</li><li>Large pots should stand near the door.</li></ol>",
+      "expected": "On the garden wall I meant to hang a few things.\n1. It looks very plain.\n2. Use a lamp, not a candle.\n3. Large pots should stand near the door."
+    }
+  ]
+}

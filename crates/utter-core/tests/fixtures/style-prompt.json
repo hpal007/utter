@@ -1,0 +1,184 @@
+{
+  "about": "Cleanup settings and prompt assembly. `storedLevel` reads a stored cleanup level (`on`, `off`, null when unknown). `category` is the kind of app for a bundle identifier. `baseSystemPrompt` is the prompt files in `Prompts/` it joins, in order, each without its final newline, separated by a blank line: the rules, the coding addendum for a coding app, and the `script` rule (`roman` or `original`) when the `transcript` has Devanagari. An entry `{file, leaveOut}` is that file without the lines that start with each `leaveOut`: the rules lose their punctuation line in a coding app, since the addendum says it its own way. `vocabulary` is what fills `{{terms}}` in `Prompts/vocabulary.txt`, null when no block is sent.",
+  "storedLevel": [
+    {
+      "name": "off",
+      "input": "off",
+      "expected": "off"
+    },
+    {
+      "name": "on",
+      "input": "on",
+      "expected": "on"
+    },
+    {
+      "name": "light",
+      "input": "light",
+      "expected": "on"
+    },
+    {
+      "name": "medium",
+      "input": "medium",
+      "expected": "on"
+    },
+    {
+      "name": "high",
+      "input": "high",
+      "expected": "on"
+    },
+    {
+      "name": "loud",
+      "input": "loud",
+      "expected": null
+    }
+  ],
+  "category": [
+    {
+      "name": "Teams",
+      "input": "com.microsoft.teams2",
+      "expected": "work"
+    },
+    {
+      "name": "WhatsApp",
+      "input": "net.whatsapp.WhatsApp",
+      "expected": "personal"
+    },
+    {
+      "name": "Xcode",
+      "input": "com.apple.dt.Xcode",
+      "expected": "coding"
+    },
+    {
+      "name": "a JetBrains app",
+      "input": "com.jetbrains.intellij",
+      "expected": "coding"
+    },
+    {
+      "name": "Notes",
+      "input": "com.apple.Notes",
+      "expected": "other"
+    },
+    {
+      "name": "no app",
+      "input": null,
+      "expected": "other"
+    }
+  ],
+  "baseSystemPrompt": [
+    {
+      "name": "defaults",
+      "input": {
+        "script": "roman",
+        "transcript": "done yesterday",
+        "category": "other"
+      },
+      "expected": [
+        "cleanup-medium"
+      ]
+    },
+    {
+      "name": "a coding app",
+      "input": {
+        "script": "roman",
+        "transcript": "git push",
+        "category": "coding"
+      },
+      "expected": [
+        {
+          "file": "cleanup-medium",
+          "leaveOut": [
+            "- Fix punctuation"
+          ]
+        },
+        "cleanup-coding"
+      ]
+    },
+    {
+      "name": "an email app",
+      "input": {
+        "script": "roman",
+        "transcript": "hello",
+        "category": "email"
+      },
+      "expected": [
+        "cleanup-medium"
+      ]
+    },
+    {
+      "name": "Devanagari in the transcript, Roman letters",
+      "input": {
+        "script": "roman",
+        "transcript": "kal हो गया",
+        "category": "other"
+      },
+      "expected": [
+        "cleanup-medium",
+        "cleanup-script-roman"
+      ]
+    },
+    {
+      "name": "Devanagari in the transcript, as spoken",
+      "input": {
+        "script": "original",
+        "transcript": "kal हो गया",
+        "category": "other"
+      },
+      "expected": [
+        "cleanup-medium",
+        "cleanup-script-original"
+      ]
+    },
+    {
+      "name": "Roman Hinglish needs no rule",
+      "input": {
+        "script": "roman",
+        "transcript": "kal ho gaya",
+        "category": "other"
+      },
+      "expected": [
+        "cleanup-medium"
+      ]
+    },
+    {
+      "name": "coding and Devanagari",
+      "input": {
+        "script": "roman",
+        "transcript": "हो गया",
+        "category": "coding"
+      },
+      "expected": [
+        {
+          "file": "cleanup-medium",
+          "leaveOut": [
+            "- Fix punctuation"
+          ]
+        },
+        "cleanup-coding",
+        "cleanup-script-roman"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "name": "no terms",
+      "input": [],
+      "expected": null
+    },
+    {
+      "name": "blank terms",
+      "input": [
+        "  ",
+        ""
+      ],
+      "expected": null
+    },
+    {
+      "name": "terms trimmed and joined",
+      "input": [
+        "teck-stack",
+        " Utter "
+      ],
+      "expected": "teck-stack, Utter"
+    }
+  ]
+}

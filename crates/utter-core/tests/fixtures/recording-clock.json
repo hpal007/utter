@@ -1,0 +1,12 @@
+{
+  "about": "RecordingClock: `text` is how the recording capsule shows `input` seconds, minutes and seconds, hours once past an hour, never negative.",
+  "text": [
+    { "name": "the start", "input": 0, "expected": "0:00" },
+    { "name": "seconds", "input": 7, "expected": "0:07" },
+    { "name": "a minute", "input": 60, "expected": "1:00" },
+    { "name": "minutes", "input": 725, "expected": "12:05" },
+    { "name": "just under an hour", "input": 3599, "expected": "59:59" },
+    { "name": "past an hour", "input": 3723, "expected": "1:02:03" },
+    { "name": "never negative", "input": -3, "expected": "0:00" }
+  ]
+}

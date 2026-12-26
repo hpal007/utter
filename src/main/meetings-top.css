@@ -1,0 +1,315 @@
+/* The top of the Meetings page (meetings-top.ts): the day's heading at the left and, standing on
+   the section's bottom line beside it, up to three papers in muted colours, each a little over
+   the one before. The papers' colours are tokens.css's. */
+.day {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  /* To the page's edges, over .home's own padding. */
+  margin: -4px calc(12px - var(--page-edge)) 14px;
+  padding: 0 var(--page-edge);
+  border-bottom: 1px solid var(--separator);
+}
+
+.day-say {
+  flex: 1;
+  min-width: 0;
+  padding: 30px 0 26px;
+}
+
+.day-title {
+  margin: 0;
+  color: var(--ink);
+  font: 300 44px / 1.04 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.032em;
+}
+
+.day-second {
+  display: block;
+  color: var(--ink-2);
+}
+
+.day-line {
+  display: -webkit-box;
+  margin: 14px 0 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--t-section);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+button.day-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  margin-top: 18px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--strong);
+  box-shadow: none;
+  color: var(--on-strong);
+  font: 500 var(--t-ui) / 1 var(--font-ui);
+}
+
+button.day-button:hover {
+  opacity: 0.88;
+}
+
+.day-button i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.day-papers {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 60%;
+}
+
+.day-papers:empty {
+  display: none;
+}
+
+/* Flat colour, a little grain, a thin crisp shadow, no round corners: cut paper. */
+.paper {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 10px 12px;
+  box-shadow: 0.8px 0 1.6px var(--paper-shadow);
+  color: var(--on-paper);
+  font-size: 11px;
+  line-height: 1.3;
+  isolation: isolate;
+}
+
+.paper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.paper + .paper {
+  margin-left: -14px;
+}
+
+/* What the next paper covers is kept clear. */
+.paper:not(:last-child) {
+  padding-right: 21px;
+}
+
+.paper h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  color: inherit;
+  font: 500 var(--t-small) / 1.3 var(--font-ui);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.paper h3 span {
+  font-weight: 400;
+}
+
+.paper ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paper-after {
+  flex: 0 1 36%;
+  min-height: 154px;
+  background: var(--paper-after);
+}
+
+.after {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+
+.paper .after {
+  margin-top: 8px;
+}
+
+.after li {
+  display: flex;
+  gap: 9px;
+}
+
+.after-time {
+  flex: none;
+  width: 32px;
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.after-what {
+  min-width: 0;
+}
+
+.after-what > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.after-what b {
+  font-size: var(--t-small);
+  font-weight: 500;
+}
+
+.paper-last {
+  flex: 0 1 31%;
+  padding-bottom: 16px;
+  background: var(--paper-last);
+}
+
+.paper-last p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+}
+
+.paper-last .last-title {
+  margin-top: 9px;
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  -webkit-line-clamp: 2;
+}
+
+.paper-last .last-gist {
+  margin-top: 7px;
+  font-size: var(--t-small);
+  line-height: 1.38;
+  -webkit-line-clamp: 4;
+}
+
+.paper-week {
+  flex: 0 1 38%;
+  min-height: 168px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--paper-week);
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.bars li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.bars small {
+  margin-bottom: 2px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars i {
+  width: 100%;
+  margin-bottom: 4px;
+  background: var(--paper-bar);
+}
+
+.bars .today {
+  font-weight: 600;
+}
+
+.bars .today i {
+  background: var(--on-paper);
+}
+
+/* Not wide enough side by side: the heading on one line with its button at the right, the papers
+   under it. */
+@media (max-width: 1040px) {
+  .day {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .day-say {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 16px;
+    align-items: start;
+    padding: 24px 0 22px;
+  }
+
+  .day-title {
+    font-size: 32px;
+  }
+
+  .day-second {
+    display: inline;
+  }
+
+  .day-line {
+    grid-column: 1;
+    margin: 0;
+  }
+
+  button.day-button {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+
+  .day-papers {
+    width: auto;
+  }
+
+  .paper-week h3 span {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .day-title {
+    font-size: 26px;
+  }
+
+  /* Two papers fit: the week's is the one left out, unless it is the only one. */
+  .paper + .paper-week {
+    display: none;
+  }
+
+  .paper-after,
+  .paper-last,
+  .paper-week {
+    flex: 1 1 50%;
+  }
+}

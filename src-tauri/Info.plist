@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Utter needs microphone access to transcribe your speech.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Utter records the other side of a call from this Mac's sound, only while a meeting records.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Utter shows your next meeting in the menu bar and keeps the notes you write for it with that meeting.</string>
+	<key>NSAccessibilityUsageDescription</key>
+	<string>Utter needs accessibility access to hear the dictation key and paste transcribed text.</string>
+</dict>
+</plist>

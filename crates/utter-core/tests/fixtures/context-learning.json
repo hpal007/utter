@@ -1,0 +1,306 @@
+{
+  "about": "ContextLearning.candidates: the names offered from the screen that appear whole-word in the delivered text, are word-shaped and name-like, and are not `blocked` (already in the dictionary, or forgotten, compared lowercased). The screen's spelling is kept, in offer order, without duplicates. A name whose lowercase is in `everyday` and whose only capital is its first letter counts only where it is written so mid-sentence, not at a sentence's, line's or list item's start.",
+  "candidates": [
+    {
+      "name": "a dictated name",
+      "input": {
+        "offered": [
+          "Punit",
+          "Priyanka"
+        ],
+        "delivered": "Send it to Punit today",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": [
+        "Punit"
+      ]
+    },
+    {
+      "name": "a greeting on screen is not a name",
+      "input": {
+        "offered": [
+          "Hi",
+          "Thanks",
+          "I’m",
+          "Priya"
+        ],
+        "delivered": "hi Priya, thanks, I’m on it",
+        "blocked": []
+      },
+      "expected": [
+        "Priya"
+      ]
+    },
+    {
+      "name": "a name not dictated",
+      "input": {
+        "offered": [
+          "Punit"
+        ],
+        "delivered": "Nothing about him",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "any case, screen spelling kept",
+      "input": {
+        "offered": [
+          "Punit"
+        ],
+        "delivered": "ask punit",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": [
+        "Punit"
+      ]
+    },
+    {
+      "name": "not inside a longer word",
+      "input": {
+        "offered": [
+          "Ram"
+        ],
+        "delivered": "the program is late",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "punctuation after the name",
+      "input": {
+        "offered": [
+          "Ram"
+        ],
+        "delivered": "tell Ram.",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": [
+        "Ram"
+      ]
+    },
+    {
+      "name": "already known",
+      "input": {
+        "offered": [
+          "Telaara"
+        ],
+        "delivered": "at Telaara",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "ordinary capitals",
+      "input": {
+        "offered": [
+          "The",
+          "New"
+        ],
+        "delivered": "The new plan",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a phrase is not word-shaped",
+      "input": {
+        "offered": [
+          "VS Code"
+        ],
+        "delivered": "open VS Code",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a number",
+      "input": {
+        "offered": [
+          "2026"
+        ],
+        "delivered": "in 2026",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "mixed case and acronyms",
+      "input": {
+        "offered": [
+          "macOS",
+          "HDFC"
+        ],
+        "delivered": "macOS and HDFC",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": [
+        "macOS",
+        "HDFC"
+      ]
+    },
+    {
+      "name": "an inner apostrophe",
+      "input": {
+        "offered": [
+          "O'Brien"
+        ],
+        "delivered": "call O'Brien",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": [
+        "O'Brien"
+      ]
+    },
+    {
+      "name": "duplicates in the offer",
+      "input": {
+        "offered": [
+          "Punit",
+          "punit"
+        ],
+        "delivered": "Punit",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": [
+        "Punit"
+      ]
+    },
+    {
+      "name": "nothing offered",
+      "input": {
+        "offered": [],
+        "delivered": "Punit",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "nothing delivered",
+      "input": {
+        "offered": [
+          "Punit"
+        ],
+        "delivered": "",
+        "blocked": [
+          "telaara"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "an everyday word capitalised only to start a sentence",
+      "input": {
+        "offered": [
+          "Right"
+        ],
+        "delivered": "Right, let's start with the slides.",
+        "blocked": [],
+        "everyday": [
+          "right"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "an everyday word capitalised mid-sentence is a name",
+      "input": {
+        "offered": [
+          "Whisper"
+        ],
+        "delivered": "I tried Whisper on the call.",
+        "blocked": [],
+        "everyday": [
+          "whisper"
+        ]
+      },
+      "expected": [
+        "Whisper"
+      ]
+    },
+    {
+      "name": "an everyday word dictated in lowercase",
+      "input": {
+        "offered": [
+          "Obsidian"
+        ],
+        "delivered": "put it in obsidian tonight",
+        "blocked": [],
+        "everyday": [
+          "obsidian"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a line's start is a sentence's",
+      "input": {
+        "offered": [
+          "My"
+        ],
+        "delivered": "Notes\nMy plan is simple.",
+        "blocked": [],
+        "everyday": [
+          "my"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a list item's start is a sentence's",
+      "input": {
+        "offered": [
+          "On"
+        ],
+        "delivered": "Agenda:\n- On boarding first",
+        "blocked": [],
+        "everyday": [
+          "on"
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a name that is no everyday word matches in any case",
+      "input": {
+        "offered": [
+          "Telara"
+        ],
+        "delivered": "telara is here",
+        "blocked": [],
+        "everyday": [
+          "right"
+        ]
+      },
+      "expected": [
+        "Telara"
+      ]
+    }
+  ]
+}

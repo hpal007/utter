@@ -1,0 +1,109 @@
+{
+  "about": "CleanupTimeout: `budget` is the seconds a cleanup of `words` words may take, 12 plus 0.15 per word, never more than 90; `cue` is the caption beside the spinner `elapsed` seconds into a cleanup, null while it is quick; `bucket` is the length bucket a cleanup's runs and timeouts are counted under.",
+  "bucket": [
+    {
+      "name": "a sentence",
+      "input": 12,
+      "expected": "under50"
+    },
+    {
+      "name": "just under fifty",
+      "input": 49,
+      "expected": "under50"
+    },
+    {
+      "name": "fifty",
+      "input": 50,
+      "expected": "50to200"
+    },
+    {
+      "name": "a paragraph",
+      "input": 199,
+      "expected": "50to200"
+    },
+    {
+      "name": "two hundred",
+      "input": 200,
+      "expected": "200to700"
+    },
+    {
+      "name": "a long note",
+      "input": 699,
+      "expected": "200to700"
+    },
+    {
+      "name": "seven hundred",
+      "input": 700,
+      "expected": "700plus"
+    },
+    {
+      "name": "nothing",
+      "input": 0,
+      "expected": "under50"
+    }
+  ],
+  "budget": [
+    {
+      "name": "no words gets the base",
+      "input": 0,
+      "expected": 12
+    },
+    {
+      "name": "ten words",
+      "input": 10,
+      "expected": 13.5
+    },
+    {
+      "name": "a hundred words",
+      "input": 100,
+      "expected": 27
+    },
+    {
+      "name": "three hundred words",
+      "input": 300,
+      "expected": 57
+    },
+    {
+      "name": "the ceiling",
+      "input": 520,
+      "expected": 90
+    },
+    {
+      "name": "past the ceiling",
+      "input": 2000,
+      "expected": 90
+    },
+    {
+      "name": "a negative count is no words",
+      "input": -5,
+      "expected": 12
+    }
+  ],
+  "cue": [
+    {
+      "name": "quick",
+      "input": 2.9,
+      "expected": null
+    },
+    {
+      "name": "three seconds",
+      "input": 3,
+      "expected": "still working"
+    },
+    {
+      "name": "eight seconds",
+      "input": 8.9,
+      "expected": "still working"
+    },
+    {
+      "name": "nine seconds",
+      "input": 9,
+      "expected": "taking longer than usual"
+    },
+    {
+      "name": "a minute",
+      "input": 60,
+      "expected": "taking longer than usual"
+    }
+  ]
+}

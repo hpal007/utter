@@ -1,0 +1,462 @@
+{
+  "about": "CorrectionLearner. `extract` aligns the text delivered with what the field holds now: null when the dictation cannot be found in the field; else the edit `vector` (token counts) and the `candidates` worth learning (`phrase` written in place of `observedSource`). `isPlausibleRespelling` says whether `write` could be `heard` spelled differently. `tokens` splits text into words, punctuation and symbols trimmed from the ends.",
+  "extract": [
+    {
+      "name": "a merged name",
+      "input": {
+        "delivered": "I'm not certain if it is raining. Look outside. My name is Bala Chandra and we are planning on painting this old boat beautiful.",
+        "current": "I'm not certain if it is raining. Look outside. My name is Balachandra and we are planning on painting this old boat beautiful."
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Bala Chandra",
+            "phrase": "Balachandra"
+          }
+        ],
+        "vector": {
+          "deleted": 1,
+          "inserted": 0,
+          "matched": 22,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "no edit",
+      "input": {
+        "delivered": "I'm not certain if it is raining. Look outside. My name is Bala Chandra and we are planning on painting this old boat beautiful.",
+        "current": "I'm not certain if it is raining. Look outside. My name is Bala Chandra and we are planning on painting this old boat beautiful."
+      },
+      "expected": {
+        "candidates": [],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 24,
+          "substituted": 0
+        }
+      }
+    },
+    {
+      "name": "inside a longer field",
+      "input": {
+        "delivered": "I'm not certain if it is raining. Look outside. My name is Bala Chandra and we are planning on painting this old boat beautiful.",
+        "current": "Earlier text here. I'm not certain if it is raining. Look outside. My name is Balachandra and we are planning on painting this old boat beautiful. And more after."
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Bala Chandra",
+            "phrase": "Balachandra"
+          }
+        ],
+        "vector": {
+          "deleted": 1,
+          "inserted": 0,
+          "matched": 22,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "a respelling",
+      "input": {
+        "delivered": "send it to aisha today",
+        "current": "send it to Aysha today"
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "aisha",
+            "phrase": "Aysha"
+          }
+        ],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 4,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "rewritten entirely",
+      "input": {
+        "delivered": "I'm not certain if it is raining. Look outside. My name is Bala Chandra and we are planning on painting this old boat beautiful.",
+        "current": "Something entirely different was typed instead of all of that."
+      },
+      "expected": null
+    },
+    {
+      "name": "unrelated text of the same length",
+      "input": {
+        "delivered": "meet me at noon",
+        "current": "lunch was really good"
+      },
+      "expected": null
+    },
+    {
+      "name": "two tokens need one anchor",
+      "input": {
+        "delivered": "call Aisha",
+        "current": "call Aysha"
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Aisha",
+            "phrase": "Aysha"
+          }
+        ],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 1,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "appending is not a correction",
+      "input": {
+        "delivered": "hello there",
+        "current": "hello there, how are you"
+      },
+      "expected": {
+        "candidates": [],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 2,
+          "substituted": 0
+        }
+      }
+    },
+    {
+      "name": "an edit in the last anchor, after scrollback",
+      "input": {
+        "delivered": "Let's see the drawings you made. I have been looking at Telara project.",
+        "current": "$ make check\nBuild complete.\n> Let's see the drawings you made. I have been looking at Telaara project."
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Telara",
+            "phrase": "Telaara"
+          }
+        ],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 12,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "an edit in the first anchor",
+      "input": {
+        "delivered": "Telara project is going well this week overall",
+        "current": "> Telaara project is going well this week overall"
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Telara",
+            "phrase": "Telaara"
+          }
+        ],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 7,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "a name among other edits",
+      "input": {
+        "delivered": "I'm not certain did you open that window but I think I sh it won't still will not shut. Let me just push the frame again and we'll see. I'm staying at a cottage called Telara.",
+        "current": "I'm not certain if you opened that window but I think it still won't shut. Let me push the frame again and we'll see. I'm staying at a cottage called Telaara."
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Telara",
+            "phrase": "Telaara"
+          }
+        ],
+        "vector": {
+          "deleted": 5,
+          "inserted": 0,
+          "matched": 27,
+          "substituted": 4
+        }
+      }
+    },
+    {
+      "name": "rephrasing alone",
+      "input": {
+        "delivered": "I think I sh it won't still will not shut and I did open that",
+        "current": "I think it still won't shut and I opened that"
+      },
+      "expected": {
+        "candidates": [],
+        "vector": {
+          "deleted": 5,
+          "inserted": 0,
+          "matched": 8,
+          "substituted": 2
+        }
+      }
+    },
+    {
+      "name": "two names",
+      "input": {
+        "delivered": "tell Aisha that Telara is ready and we should ship it now",
+        "current": "tell Ayesha that Telaara is ready and we should ship it now"
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Aisha",
+            "phrase": "Ayesha"
+          },
+          {
+            "observedSource": "Telara",
+            "phrase": "Telaara"
+          }
+        ],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 10,
+          "substituted": 2
+        }
+      }
+    },
+    {
+      "name": "one lowercase edit",
+      "input": {
+        "delivered": "open the ghosty terminal",
+        "current": "open the ghostty terminal"
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "ghosty",
+            "phrase": "ghostty"
+          }
+        ],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 3,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "an inflection",
+      "input": {
+        "delivered": "we solve that today",
+        "current": "we solved that today"
+      },
+      "expected": {
+        "candidates": [],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 3,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "a function word",
+      "input": {
+        "delivered": "send this to them",
+        "current": "send that to them"
+      },
+      "expected": {
+        "candidates": [],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 3,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "a number",
+      "input": {
+        "delivered": "call me at 5",
+        "current": "call me at 6"
+      },
+      "expected": {
+        "candidates": [],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 3,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "after a leading sentence is deleted",
+      "input": {
+        "delivered": "Xi, what you are singing is new or not. I'm staying at the Telara cottage and it has good windows.",
+        "current": "I'm staying at the Telaara cottage and it has good windows."
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Telara",
+            "phrase": "Telaara"
+          }
+        ],
+        "vector": {
+          "deleted": 9,
+          "inserted": 0,
+          "matched": 10,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "one word into two at the start",
+      "input": {
+        "delivered": "Balachandra is here and ready to go",
+        "current": "Bala Chandra is here and ready to go"
+      },
+      "expected": {
+        "candidates": [
+          {
+            "observedSource": "Balachandra",
+            "phrase": "Bala Chandra"
+          }
+        ],
+        "vector": {
+          "deleted": 0,
+          "inserted": 1,
+          "matched": 6,
+          "substituted": 1
+        }
+      }
+    },
+    {
+      "name": "a half-typed edit",
+      "input": {
+        "delivered": "I said Ghostty terminal and it wrote it wrongly",
+        "current": "I said G terminal and it wrote it wrongly"
+      },
+      "expected": {
+        "candidates": [],
+        "vector": {
+          "deleted": 0,
+          "inserted": 0,
+          "matched": 8,
+          "substituted": 1
+        }
+      }
+    }
+  ],
+  "isPlausibleRespelling": [
+    {
+      "name": "half-typed",
+      "input": {
+        "heard": "Ghost T",
+        "write": "G"
+      },
+      "expected": false
+    },
+    {
+      "name": "unrelated",
+      "input": {
+        "heard": "2D",
+        "write": "Tauri"
+      },
+      "expected": false
+    },
+    {
+      "name": "respelled",
+      "input": {
+        "heard": "Turi",
+        "write": "Tauri"
+      },
+      "expected": true
+    },
+    {
+      "name": "a hyphen",
+      "input": {
+        "heard": "un-slot",
+        "write": "unsloth"
+      },
+      "expected": true
+    },
+    {
+      "name": "a letter added",
+      "input": {
+        "heard": "Telara",
+        "write": "Telaara"
+      },
+      "expected": true
+    },
+    {
+      "name": "merged",
+      "input": {
+        "heard": "Bala Chandra",
+        "write": "Balachandra"
+      },
+      "expected": true
+    }
+  ],
+  "tokens": [
+    {
+      "name": "a dictation with punctuation",
+      "input": "I'm not certain did you open that window but I think I sh it won't still will not shut. Let me just push the frame again and we'll see. I'm staying at a cottage called Telara.",
+      "expected": [
+        "I'm",
+        "not",
+        "certain",
+        "did",
+        "you",
+        "open",
+        "that",
+        "window",
+        "but",
+        "I",
+        "think",
+        "I",
+        "sh",
+        "it",
+        "won't",
+        "still",
+        "will",
+        "not",
+        "shut",
+        "Let",
+        "me",
+        "just",
+        "push",
+        "the",
+        "frame",
+        "again",
+        "and",
+        "we'll",
+        "see",
+        "I'm",
+        "staying",
+        "at",
+        "a",
+        "cottage",
+        "called",
+        "Telara"
+      ]
+    }
+  ]
+}

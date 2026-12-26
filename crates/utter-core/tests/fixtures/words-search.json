@@ -1,0 +1,120 @@
+{
+  "about": "The Words page's search (FR-VOC-10). The query is trimmed and matched as a substring, ignoring case; an empty query keeps everything. `entries` sorts `entries` by word, ignoring case, and keeps those whose word, written form (`write`) or kind title (\"Boost\", \"Replacement\") contains the query; the result is the kept words. `snippets` keeps, in their own order, those whose trigger (`command`) or text (`payload`) contains it; the result is the kept triggers. `isActive` is whether the query filters at all.",
+  "entries": [
+    {
+      "name": "an empty query keeps every entry, sorted by word ignoring case",
+      "input": {
+        "query": "  ",
+        "entries": [
+          { "word": "zeta", "kind": "boost" },
+          { "word": "Aysha", "kind": "boost" },
+          { "word": "sig", "kind": "replacement", "write": "signature" }
+        ]
+      },
+      "expected": ["Aysha", "sig", "zeta"]
+    },
+    {
+      "name": "the word matches ignoring case",
+      "input": {
+        "query": "AYS",
+        "entries": [
+          { "word": "Aysha", "kind": "boost" },
+          { "word": "Telaara", "kind": "boost" }
+        ]
+      },
+      "expected": ["Aysha"]
+    },
+    {
+      "name": "what a replacement is written as matches",
+      "input": {
+        "query": "studio",
+        "entries": [
+          { "word": "vee ess code", "kind": "replacement", "write": "VS Code Studio" },
+          { "word": "Aysha", "kind": "boost" }
+        ]
+      },
+      "expected": ["vee ess code"]
+    },
+    {
+      "name": "the kind's title matches",
+      "input": {
+        "query": "replace",
+        "entries": [
+          { "word": "sig", "kind": "replacement", "write": "signature" },
+          { "word": "Aysha", "kind": "boost" }
+        ]
+      },
+      "expected": ["sig"]
+    },
+    {
+      "name": "the query is trimmed",
+      "input": {
+        "query": "  telaara\n",
+        "entries": [
+          { "word": "Aysha", "kind": "boost" },
+          { "word": "Telaara", "kind": "boost" }
+        ]
+      },
+      "expected": ["Telaara"]
+    },
+    {
+      "name": "nothing matches",
+      "input": {
+        "query": "zzz",
+        "entries": [
+          { "word": "Aysha", "kind": "boost" }
+        ]
+      },
+      "expected": []
+    }
+  ],
+  "snippets": [
+    {
+      "name": "an empty query keeps every snippet in its own order",
+      "input": {
+        "query": "",
+        "snippets": [
+          { "command": "sig", "payload": "- H" },
+          { "command": "address", "payload": "42 Lane" }
+        ]
+      },
+      "expected": ["sig", "address"]
+    },
+    {
+      "name": "the trigger matches ignoring case",
+      "input": {
+        "query": "ADDR",
+        "snippets": [
+          { "command": "sig", "payload": "- H" },
+          { "command": "address", "payload": "42 Lane" }
+        ]
+      },
+      "expected": ["address"]
+    },
+    {
+      "name": "the text it expands to matches",
+      "input": {
+        "query": "lane",
+        "snippets": [
+          { "command": "sig", "payload": "- H" },
+          { "command": "home", "payload": "42 Lane\nCity" }
+        ]
+      },
+      "expected": ["home"]
+    },
+    {
+      "name": "nothing matches",
+      "input": {
+        "query": "zzz",
+        "snippets": [
+          { "command": "sig", "payload": "- H" }
+        ]
+      },
+      "expected": []
+    }
+  ],
+  "isActive": [
+    { "name": "blank", "input": " \n ", "expected": false },
+    { "name": "text", "input": " a ", "expected": true }
+  ]
+}

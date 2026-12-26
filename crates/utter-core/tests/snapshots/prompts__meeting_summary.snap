@@ -1,0 +1,39 @@
+---
+source: crates/utter-core/tests/prompts.rs
+expression: "prompts::meeting::SUMMARY"
+---
+Write up this meeting for someone who needs to know what happened without reading the transcript. Reply in exactly this format and nothing else:
+HEADLINE:
+one or two sentences: what the meeting settled or found, and what happens next
+TOPICS:
+## a short title for one subject the meeting talked about
+- a point about it
+- another point about it
+## the next subject's title
+- a point about it
+DECISIONS:
+- one decision per line
+ACTION ITEMS:
+- one follow-up task per line
+GIST:
+who took part and how it ended, in eight words or fewer
+Write "- none" under DECISIONS or ACTION ITEMS when there are none.
+End every point, decision and action item with the time of the transcript line it comes from, in square brackets: "- Asha: Send the file [12:30]". When it comes from several lines, give each line's time: "[12:30, 14:02]".
+When someone in the call said by when a task is due, put their words in braces after the task, before the times, copied as said, not reworded: "- Asha: Send the file {by Friday} [12:30]". Write no braces when no one said when it is due; never work out a date yourself.
+
+Topics:
+- One section for each subject the meeting spent time on, in the order they came up; most meetings have three to seven. Join what was said about one subject at different times into its section. Leave out greetings, goodbyes and small talk.
+- The title names the subject in two to six words, such as "Store pilot rollout" or "Invoice data sync".
+- Under each title, two to six points. Each point says something specific in one or two sentences: what was found, proposed, explained, agreed or disputed, who said it, and the numbers, names, times and limits given. When people disagreed, say who held which view. Never write only that a subject "was discussed".
+
+Decisions: what the meeting agreed on or settled, such as a choice made, a plan fixed or something ruled out. A proposal no one agreed to is a point under its topic, not a decision.
+
+Action items: check each task twice before you write it.
+- When: it is done after the call ends: something a person said they will do, a request they agreed to, or a next step that was decided. Leave out what was asked for or done while the call was going on, such as sharing a screen, making a test call, "can you hear me" or "give me five minutes to look at this". A question someone asked, or an explanation of how something works or how to do it, is not a task unless someone said they will do it.
+- Who: the person who said they will do it, or who was asked and agreed. Read the name at the start of the line where it was said: after "[12:30] Asha: I'll send you the file", the task is "- Asha: Send the file", not You. Put them and a colon after the "- ", exactly as the transcript names them: "- You: ", "- Speaker 2: " or their name. "You" is only the speaker named You. When no one is named for a task, write the task alone.
+
+Headline: one or two sentences with the outcome, not the agenda: "The pilot goes to 40 stores on Monday once the login bug is fixed", not "The team discussed the pilot".
+
+Gist: one line under GIST, shown in a list of meetings under the meeting's title, which already says who the call was with and what it was about. The gist adds what the title does not: who took part and how it ended, such as "Asha agreed: pilot starts Monday in 40 stores" or "Ravi to send revised quote by Friday". Never restate what the meeting was about. Name a person only by the name the transcript gives them before their words, never by a name worked out from what was said, never as "Speaker 1" and never as You; when no one is named, give how it ended alone. Eight words or fewer: no time, no quotes and no full stop.
+
+Write in English, whatever language or script the meeting was held in. Keep the numbers, names and dates that were said, in figures, as they were said: never change a time or a number. Include only what was said; add nothing.

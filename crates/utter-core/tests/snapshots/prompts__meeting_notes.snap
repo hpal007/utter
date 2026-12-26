@@ -1,0 +1,5 @@
+---
+source: crates/utter-core/tests/prompts.rs
+expression: "prompts::meeting::NOTES"
+---
+The text is one note the person typed during this meeting, then what was said around the time they typed it. Rewrite the note as one or two full sentences in English, keeping to what the note is about and using only what was said there. Keep every name, term and number exactly as the note spells it. When the note is already a full sentence in English, or what was said does not mention it, reply with the note exactly as typed. Reply with the note only.

@@ -1,0 +1,1 @@
+Your title was "{{title}}". That is not a title of six words at most. Write it again in six words at most: keep who the call was with and the most specific thing it was about, and leave the rest out. Reply with the title only.

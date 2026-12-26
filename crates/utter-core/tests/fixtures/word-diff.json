@@ -1,0 +1,131 @@
+{
+  "about": "WordDiff: the word-level difference between `old` and `new`, as runs of `equal`, `deleted` and `inserted` words joined by single spaces.",
+  "segments": [
+    {
+      "name": "identical",
+      "input": {
+        "old": "a b c",
+        "new": "a b c"
+      },
+      "expected": [
+        {
+          "kind": "equal",
+          "text": "a b c"
+        }
+      ]
+    },
+    {
+      "name": "fillers removed and a word re-punctuated",
+      "input": {
+        "old": "um so I think we should uh go tomorrow",
+        "new": "So I think we should go tomorrow."
+      },
+      "expected": [
+        {
+          "kind": "deleted",
+          "text": "um so"
+        },
+        {
+          "kind": "inserted",
+          "text": "So"
+        },
+        {
+          "kind": "equal",
+          "text": "I think we should"
+        },
+        {
+          "kind": "deleted",
+          "text": "uh"
+        },
+        {
+          "kind": "equal",
+          "text": "go"
+        },
+        {
+          "kind": "deleted",
+          "text": "tomorrow"
+        },
+        {
+          "kind": "inserted",
+          "text": "tomorrow."
+        }
+      ]
+    },
+    {
+      "name": "one word inserted",
+      "input": {
+        "old": "a c",
+        "new": "a b c"
+      },
+      "expected": [
+        {
+          "kind": "equal",
+          "text": "a"
+        },
+        {
+          "kind": "inserted",
+          "text": "b"
+        },
+        {
+          "kind": "equal",
+          "text": "c"
+        }
+      ]
+    },
+    {
+      "name": "one word deleted",
+      "input": {
+        "old": "a b c",
+        "new": "a c"
+      },
+      "expected": [
+        {
+          "kind": "equal",
+          "text": "a"
+        },
+        {
+          "kind": "deleted",
+          "text": "b"
+        },
+        {
+          "kind": "equal",
+          "text": "c"
+        }
+      ]
+    },
+    {
+      "name": "old is empty",
+      "input": {
+        "old": "",
+        "new": "x y"
+      },
+      "expected": [
+        {
+          "kind": "inserted",
+          "text": "x y"
+        }
+      ]
+    },
+    {
+      "name": "new is empty",
+      "input": {
+        "old": "x y",
+        "new": ""
+      },
+      "expected": [
+        {
+          "kind": "deleted",
+          "text": "x y"
+        }
+      ]
+    },
+    {
+      "name": "both empty",
+      "input": {
+        "old": "",
+        "new": ""
+      },
+      "expected": []
+    }
+  ]
+}
