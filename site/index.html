@@ -5,128 +5,134 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Utter · Dictation for Hindi and English</title>
     <meta name="description" content="Dictation and meeting notes for Hindi and English, with speech and cleanup models fine-tuned for the job. A personal, open-source learning project by Harishchandra Pal." />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <meta property="og:title" content="Utter" />
     <meta property="og:description" content="Dictation for Hindi and English, built to learn how speech and language models work. Free and open source." />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#df9f76" />
-    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <meta property="og:url" content="https://hpal007.github.io/utter/" />
+    <meta property="og:image" content="https://hpal007.github.io/utter/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Dictation for Hindi and English" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />
     <script src="main.js" defer></script>
   </head>
   <body>
-    <a class="skip" href="#main">Skip to content</a>
-
-    <div class="hero">
-      <header class="wrap bar">
-        <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36" />Utter</a>
-        <nav aria-label="Main">
-          <a class="bar-link" href="#models">Models</a>
-          <a class="bar-link" href="#meetings">Meetings</a>
-          <a class="bar-link" href="https://github.com/hpal007/utter">GitHub</a>
-          <a class="button" href="#download">Download</a>
-        </nav>
-      </header>
-
-      <section class="wrap hero-say">
-        <h1>Dictation for Hindi and English</h1>
-        <p>
-          Speak in Hindi, English or both in one sentence, and the words land where you are typing.
-          I built Utter because I was curious how speech and language models work.
-        </p>
-        <div class="buttons">
-          <a class="button big" href="#download">Download</a>
-          <a class="button big line" href="https://github.com/hpal007/utter">Code on GitHub</a>
-        </div>
-      </section>
-
-      <section class="wrap demo" aria-label="A dictation, played as an example">
-        <div class="window">
-          <div class="window-top"><i></i><i></i><i></i><b>New message</b></div>
-          <p class="typed" id="typed" aria-live="polite">Kal ka demo 11 baje rakhte hain, and please share the deck before that.</p>
-          <div class="pill" id="pill" data-state="idle">
-            <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-            <span id="pill-words">Ready</span>
+    <a class="skip" href="#models">Skip to content</a>
+    <main>
+      <section class="band hero">
+        <header class="wrap bar">
+          <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36" />Utter</a>
+          <nav aria-label="Main">
+            <a class="bar-link" href="#models">Models</a>
+            <a class="bar-link" href="#meetings">Meetings</a>
+            <a class="bar-link" href="https://github.com/hpal007/utter">GitHub</a>
+            <a class="button" href="#download">Download</a>
+          </nav>
+        </header>
+        <div class="wrap say">
+          <h1 aria-label="Dictation for Hindi and English"><span aria-hidden="true">Dictation for<br /><span class="chip"><canvas id="chip-wave"></canvas><span class="swap" id="swap"><b class="on">Hindi</b><b lang="hi">हिंदी</b></span></span> and English</span></h1>
+          <p>Speak in Hindi, English or both in one sentence, and the words land where you are typing. I built Utter because I was curious how speech and language models work.</p>
+          <div class="buttons">
+            <a class="button big" href="#download">Download</a>
+            <a class="button big line" href="https://github.com/hpal007/utter">Code on GitHub</a>
           </div>
         </div>
-        <button class="button big" id="hold" type="button">Hold to see it work</button>
-        <p class="aside">An example. This page does not use your microphone.</p>
-      </section>
-    </div>
-
-    <main id="main">
-      <ul class="wrap facts">
-        <li><b>Free and open source</b>MIT or Apache 2.0</li>
-        <li><b>Speech stays with you</b>Recognised on your computer</li>
-        <li><b>Hindi and English</b>Mixed in one sentence</li>
-        <li><b>No bot in your calls</b>No account to make</li>
-      </ul>
-
-      <section class="wrap features">
-        <article class="feature" id="models">
-          <div class="say">
-            <h2>Two models, fine&#8209;tuned for this</h2>
-            <p>Utter doesn’t just use open models as they come. I trained two kinds further for this job.</p>
-            <p><a href="https://huggingface.co/hpal007/tinyasr-utter">TinyASR-Utter</a> turns speech into text. It started as Telegram’s TinyASR, and makes fewer mistakes on calls than the original.</p>
-            <p><a href="https://huggingface.co/hpal007/utter-dictation-cleanup-GGUF">Utter cleanup</a> removes the “um”s and false starts and adds punctuation. It started as Qwen3-1.7B, with a second version from Gemma 4 E2B. You choose whether to turn it on.</p>
-          </div>
-          <div class="paper terracotta" role="img" aria-label="Example: the words the speech model hears, and the text the cleanup model writes">
-            <small>TinyASR-Utter hears</small>
-            <p>um so can we move the review to uh thursday no friday morning</p>
-            <hr />
-            <small>Utter cleanup writes</small>
-            <p class="strong">Can we move the review to Friday morning?</p>
-          </div>
-        </article>
-
-        <article class="feature flip" id="meetings">
-          <div class="say">
-            <h2>Notes from your meetings</h2>
-            <p>Utter records your microphone and the other side separately, so nothing joins the call. Follow it live as it is said.</p>
-            <p>Afterwards you get a transcript with the speakers told apart, a summary and the tasks.</p>
-          </div>
-          <div class="paper blue" role="img" aria-label="Example: a meeting write-up with a summary and tasks">
-            <small>Weekly check-in · 32 min</small>
-            <p class="strong">The demo moves to the 14th so the installer can be tested once more.</p>
-            <hr />
-            <p><b>Asha</b> tests the installer by Tuesday</p>
-            <p><b>Ravi</b> sends the slides for review</p>
-          </div>
-        </article>
+        <figure class="wrap film" data-film="dictation">
+          <div class="frame"><div class="screen"><video controls muted playsinline preload="none" src="clips/dictation.mp4" poster="clips/dictation.jpg" aria-label="Three sentences, one in Hindi and English, are spoken and land in a chat, an email and a code editor. Utter’s Dictation page then shows what cleanup fixed."></video></div></div>
+          <figcaption class="steps">
+            <button type="button" data-at="0" data-to="6"><b>In a chat</b><span>Hold a key, speak, let go</span></button>
+            <button type="button" data-at="6" data-to="12"><b>In an email</b><span>The “uh”s are left out</span></button>
+            <button type="button" data-at="12" data-to="18"><b>In your code</b><span>Changed your mind? It follows</span></button>
+            <button type="button" data-at="18" data-to="22.6"><b>See what was fixed</b><span>What it heard and wrote</span></button>
+          </figcaption>
+          <p class="note">The words above the pill are what is being said. All names and text are examples.</p>
+        </figure>
+        <canvas class="wave-line" data-color="--sky" aria-hidden="true"></canvas>
       </section>
 
-      <section class="download" id="download">
-        <div class="wrap">
+      <div class="band ticker" aria-hidden="true"><div class="track"></div></div>
+
+      <span class="anchor" id="models"></span>
+      <section class="band models">
+        <div class="wrap say">
+          <h2>Two models, fine&#8209;tuned for this</h2>
+          <p>Utter doesn’t just use open models as they come. I trained two kinds further for this job.</p>
+        </div>
+        <div class="wrap clean" id="clean" data-state="heard">
+          <p class="sentence" role="img" aria-label="Heard: um so can we move the review to uh thursday no friday morning. Written: Can we move the review to Friday morning?">Can we move the review to Friday morning?</p>
+        </div>
+        <div class="wrap tiles">
+          <article class="tile mint" data-lit="heard">
+            <h3>TinyASR&#8209;Utter hears it</h3>
+            <p>Turns speech into text. It started as Telegram’s TinyASR, and makes fewer mistakes on calls than the original.</p>
+            <span class="link"><a href="https://huggingface.co/hpal007/tinyasr-utter">On Hugging Face</a>, under GPL-3.0</span>
+          </article>
+          <article class="tile sun" data-lit="written">
+            <h3>Utter cleanup writes it</h3>
+            <p>Takes out the “um”s and false starts and adds punctuation. It started as Qwen3&#8209;1.7B, with a second version from Gemma 4 E2B. It is optional, and a 1.4 GB download.</p>
+            <a href="https://huggingface.co/hpal007/utter-dictation-cleanup-GGUF">On Hugging Face</a>
+          </article>
+        </div>
+        <canvas class="wave-line" data-color="--coral" aria-hidden="true"></canvas>
+      </section>
+
+      <span class="anchor" id="meetings"></span>
+      <section class="band meetings">
+        <div class="wrap say">
+          <h2>Notes from your meetings</h2>
+          <p>Utter records your microphone and the other side separately, so nothing joins the call.</p>
+        </div>
+        <figure class="wrap film" data-film="meeting">
+          <div class="frame"><div class="screen"><video controls muted playsinline preload="none" src="clips/meeting.mp4" poster="clips/meeting.jpg" aria-label="Utter’s Meetings page. A call is transcribed live, a question about it is answered, and it ends as a summary with decisions, tasks and speakers."></video></div></div>
+          <figcaption class="steps">
+            <button type="button" data-at="0" data-to="5.6"><b>Follow it live</b><span>Each line appears after it is said</span></button>
+            <button type="button" data-at="5.6" data-to="14.4"><b>Ask about the call</b><span>While it is still going on</span></button>
+            <button type="button" data-at="14.4" data-to="24"><b>Get the notes</b><span>Summary, tasks and who spoke</span></button>
+          </figcaption>
+          <p class="note">An example call. Summaries and questions are off until you choose a model for them: a 4.65 GB one on your computer, a cloud provider or your Claude plan. Names appear during the call only with Microsoft Teams on a Mac.</p>
+        </figure>
+        <canvas class="wave-line" data-color="--mint" aria-hidden="true"></canvas>
+      </section>
+
+      <span class="anchor" id="download"></span>
+      <section class="band download">
+        <div class="wrap say">
           <h2>Download Utter</h2>
-          <p class="lead">Utter is a personal project and still early. Expect rough edges, and please report them.</p>
-          <div class="cards">
-            <div class="card">
-              <h3>macOS</h3>
-              <p>macOS 14.2 or later, on Apple silicon.</p>
-              <a class="button big" href="https://github.com/hpal007/utter/releases/latest">Get it for Mac</a>
-              <p class="aside">macOS blocks the first launch, because Apple has not checked Utter. Click Done, open System Settings, then Privacy &amp; Security, scroll down to Security and click Open Anyway.</p>
-            </div>
-            <div class="card">
-              <h3>Windows <span>test build</span></h3>
-              <p>Windows 10 (22H2) or 11, 64&#8209;bit. Meetings need Windows 11.</p>
-              <a class="button big" href="https://github.com/hpal007/utter/releases/tag/windows-test">Get it for Windows</a>
-              <p class="aside">If SmartScreen stops the installer, click More info, then Run anyway. It is not signed yet.</p>
-            </div>
-          </div>
-          <p class="lead">
-            The first time it opens, Utter helps you download a speech model of about 71 MB.
-            Prefer to build it yourself? The steps are in the <a href="https://github.com/hpal007/utter#readme">README</a>.
-          </p>
+          <p>Utter is a personal project and still early. Expect rough edges, and please report them.</p>
         </div>
+        <div class="wrap cards">
+          <article class="card">
+            <h3>macOS</h3>
+            <p>macOS 14.2 or later, on Apple silicon.</p>
+            <a class="button big" href="https://github.com/hpal007/utter/releases/latest">Get it for Mac</a>
+            <p class="aside">macOS blocks the first launch, because Apple has not checked Utter. Click Done, open System Settings, then Privacy &amp; Security, scroll down to Security, click Open Anyway, then confirm.</p>
+          </article>
+          <article class="card">
+            <h3>Windows <span>test build</span></h3>
+            <p>Windows 10 (22H2) or 11, 64&#8209;bit. Meetings need Windows 11.</p>
+            <a class="button big" href="https://github.com/hpal007/utter/releases/tag/windows-test">Get it for Windows</a>
+            <p class="aside">If SmartScreen stops the installer, click More info, then Run anyway. It is not signed yet.</p>
+          </article>
+        </div>
+        <ul class="wrap facts">
+          <li><b>Free and open source</b>The app is MIT or Apache 2.0</li>
+          <li><b>Speech stays with you</b>Recognised on your computer</li>
+          <li><b>Small to start</b>First model is about 71 MB</li>
+          <li><b>Build it yourself</b>Steps in the <a href="https://github.com/hpal007/utter#readme">README</a></li>
+        </ul>
+        <footer class="wrap foot">
+          <nav aria-label="Project">
+            <a href="https://github.com/hpal007/utter">Source</a>
+            <a href="https://github.com/hpal007/utter/issues">Report a problem</a>
+            <a href="https://github.com/hpal007/utter/blob/main/CONTRIBUTING.md">Contribute</a>
+          </nav>
+        </footer>
       </section>
     </main>
-
-    <footer class="wrap foot">
-      <span>Utter, a personal project by Harishchandra Pal</span>
-      <nav aria-label="Project">
-        <a href="https://github.com/hpal007/utter">Source</a>
-        <a href="https://github.com/hpal007/utter/issues">Report a problem</a>
-        <a href="https://github.com/hpal007/utter/blob/main/CONTRIBUTING.md">Contribute</a>
-      </nav>
-    </footer>
+    <button class="motion" id="motion" type="button" hidden><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path class="pause" d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z" /><path class="play" d="M4 2l10 6-10 6z" /></svg><span>Pause motion</span></button>
   </body>
 </html>
