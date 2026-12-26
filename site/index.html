@@ -20,7 +20,6 @@
       <header class="wrap bar">
         <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36" />Utter</a>
         <nav aria-label="Main">
-          <a class="bar-link" href="#learned">What I learned</a>
           <a class="bar-link" href="#features">What it does</a>
           <a class="bar-link" href="https://github.com/hpal007/utter">GitHub</a>
           <a class="button" href="#download">Download</a>
@@ -38,7 +37,7 @@
           Hold a key, speak, and your words land where you are typing. Utter writes up your calls too.
         </p>
         <div class="buttons">
-          <a class="button big" href="#learned">What I learned</a>
+          <a class="button big" href="#download">Download</a>
           <a class="button big line" href="https://github.com/hpal007/utter">Code on GitHub</a>
         </div>
       </section>
@@ -65,39 +64,8 @@
         <li><b>No bot in your calls</b>No account to make</li>
       </ul>
 
-      <section class="wrap features">
-        <article class="feature" id="learned">
-          <div class="say">
-            <h2>What I learned about speech</h2>
-            <p>Fine-tuning means training an existing model further on your own examples. I started from Telegram’s TinyASR and trained its Hindi model on 20 hours of Hinglish (Hindi and English mixed), Hindi and English.</p>
-            <p>It got better on calls. The other differences could be chance, the tests are small, and it still drops words. <a href="https://huggingface.co/hpal007/tinyasr-utter">The model and its limits</a></p>
-          </div>
-          <div class="paper sand" role="img" aria-label="Share of words wrong, before and after training. Recorded calls: 26.0% before, 21.8% after. Hinglish dictation: 25.8% before, 24.2% after. English dictation: 22.5% before, 23.0% after.">
-            <small>Words wrong, before and after training</small>
-            <p class="pair"><span>Calls</span><b>26.0% → 21.8%</b></p>
-            <p class="pair"><span>Hinglish</span><b>25.8% → 24.2%</b></p>
-            <p class="pair"><span>English</span><b>22.5% → 23.0%</b></p>
-            <hr />
-            <small>Lower is better. 297, 40 and 199 clips.</small>
-          </div>
-        </article>
-
-        <article class="feature flip">
-          <div class="say">
-            <h2>What I learned about cleanup</h2>
-            <p>I fine-tuned two small language models, Qwen3-1.7B and Gemma 4 E2B, to turn raw speech-to-text into what the speaker meant. The examples were my own dictations and text written by other models.</p>
-            <p>They still lose about 1 word in 20, and often miss spoken lists. The test is one person’s dictation. <a href="https://github.com/hpal007/utter#what-i-learned">More in the README</a></p>
-          </div>
-          <div class="paper blue" role="img" aria-label="Results on 383 dictations kept out of training. Exactly the text I wanted: Qwen 36%, Gemma 39%. Made up a word that carries meaning: 5% for both.">
-            <small>On 383 dictations kept out of training</small>
-            <p class="pair"><b>36%</b><span>exactly the text I wanted, Qwen</span></p>
-            <p class="pair"><b>39%</b><span>exactly the text I wanted, Gemma</span></p>
-            <hr />
-            <p class="pair"><b>5%</b><span>had a made-up word that carries meaning, both</span></p>
-          </div>
-        </article>
-
-        <article class="feature" id="features">
+      <section class="wrap features" id="features">
+        <article class="feature">
           <div class="say">
             <h2>Dictate into any app</h2>
             <p>Hold the key, talk, let go. The text goes into the field you were in, whether that is an email, a chat or your editor.</p>
