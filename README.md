@@ -1,15 +1,80 @@
 # Utter
 
-Dictation and meeting transcription for macOS and Windows, built with Rust and
-Tauri 2. Speech recognition runs on your machine.
+I built Utter to learn how speech and language models work. I fine-tuned a small Hinglish speech
+model and a text cleanup model, and this app is where I use them. It's a personal project, free and
+open source, so others can learn from it too.
+
+- **Fine-tuning** means training an existing model further on your own examples.
+- **Hinglish** is Hindi and English mixed in one sentence.
+
+Utter is a dictation and meeting notes app for macOS and Windows. The app came first, with other
+people's models; I trained these two kinds of model for it afterwards.
 [Website and downloads](https://hpal007.github.io/utter/)
+
+Made by Harishchandra Pal.
+
+## What I learned
+
+### Speech to text: TinyASR-Utter
+
+- **Start:** [TinyASR](https://github.com/dkaraush/tinyasr), Telegram's small speech-to-text model.
+- **Training:** I trained its Hindi model further on 20 hours of speech: 8 of Hinglish, 6 of Hindi
+  and 6 of English. 6.8 of those hours are the public
+  [VAANI](https://huggingface.co/datasets/ARTPARK-IISc/Vaani) set; the rest is not released.
+- **Result:** the share of words it gets wrong, so lower is better.
+
+| Test | TinyASR | TinyASR-Utter |
+|---|---|---|
+| Recorded calls, 297 clips | 26.0% | 21.8% |
+| Hinglish dictation, 40 clips | 25.8% | 24.2% |
+| English dictation, 199 clips, with the Hindi model | 22.5% | 23.0% |
+
+- **Limits:** only the gain on calls is larger than chance. The tests are small and private, and the
+  reference text for the calls came from another speech app, not checked by ear. It still drops words
+  and misspells rare names.
+- **Training settings matter:** with settings meant for a brand-new model, its error more than doubled
+  in 50 steps. A model that is already trained needs much smaller changes.
+- **So does how the model is read:** keeping four guesses at a sentence, not one, made it return
+  nothing for 34 of the 297 call clips. With one guess, that was 1.
+
+The model, its files and its limits: [tinyasr-utter](https://huggingface.co/hpal007/tinyasr-utter).
+
+### Cleaning up the text
+
+- **Job:** turn raw speech-to-text into what the speaker meant: no "um", no false starts, with
+  punctuation.
+- **Start:** Qwen3-1.7B and Gemma 4 E2B, two small open language models.
+- **Training:** LoRA, which trains a small set of added weights and leaves the original model as it
+  is. The examples were 7,783 pairs of raw and clean text: 4,142 from my own dictations and 3,641
+  written by other language models. The Qwen one took about five hours on a Mac with 18 GB of memory.
+- **Result:** on 383 dictations kept out of training.
+
+| | Qwen | Gemma |
+|---|---|---|
+| Exactly the text I wanted | 36% | 39% |
+| Words lost | 4.7% | 4.7% |
+| Dictations where it made up a word that carries meaning | 5% | 5% |
+
+- **Limits:** the real examples and the test are one person's dictation, mostly about software. Spoken
+  lists are often left as a paragraph.
+- **Shrinking a model can change what it says:** stored at 5 bits per weight, it turned "should not
+  wait" into "should wait". I use 6 bits.
+- **More made-up examples did not fix lists:** I added 147, and it got no better at them.
+
+The models and their prompt:
+[utter-dictation-cleanup-GGUF](https://huggingface.co/hpal007/utter-dictation-cleanup-GGUF).
+
+## What the app does
+
+Speech recognition runs on your machine. The app is written in Rust and TypeScript with Tauri 2, a
+toolkit for desktop apps.
 
 - **Dictation.** Hold a key, speak, and the text lands in the focused field.
   An optional cleanup pass (a local model or a cloud provider you choose)
   fixes punctuation, filler words and formatting, using the text around the
-  cursor as context.
-- **A dictionary that learns.** Corrections you make after a dictation become
-  dictionary entries, so names and terms come out right next time. Snippets
+  cursor as context. With a cloud provider, your dictated text is sent to it.
+- **A dictionary.** Corrections you make after a dictation become dictionary
+  entries, which help names and terms come out right next time. Snippets
   expand short phrases.
 - **History.** Every dictation is kept with its recording, so it can be
   played, searched, corrected, transcribed again or exported.
@@ -19,7 +84,9 @@ Tauri 2. Speech recognition runs on your machine.
 - **A window.** Dictations, meetings and settings in one place, with a search
   (`⌘K`) over all of them. Opening the app again shows it.
 - **The `utter` command.** Settings, models, History and meetings from a
-  terminal, for scripts and power users; `utter` alone opens the window.
+  terminal; `utter` alone opens the window.
+
+You can also choose other people's speech and cleanup models in Settings.
 
 **Status:** early and in active development. macOS is the main platform. Windows
 has a test installer, built and tried on a Windows machine by CI at every push to
@@ -242,6 +309,8 @@ Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 
 What Utter is built with, and each part's license, is listed in
 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), which both apps carry.
+The models have their own licenses: TinyASR-Utter is GPL-3.0, as TinyASR is, and Utter runs it as a
+separate program; the cleanup models are Apache 2.0.
 
 Unless you explicitly state otherwise, any contribution intentionally
 submitted for inclusion in this project by you, as defined in the Apache-2.0

@@ -166,7 +166,7 @@ loaded, 620 MB of it in large allocations (`footprint`, 2026-10-18); per model o
 
 ## TinyASR-Utter
 
-Utter's own model, suggested to everyone and offered in onboarding: `tinyasr-utter`, Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) (about 60M parameters,
+The speech model fine-tuned for Utter, suggested to everyone and offered in onboarding: `tinyasr-utter`, Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) (about 60M parameters,
 int4) with its Hindi pack fine-tuned on 20 hours of Hinglish, Hindi and English, read **whole** like Cohere
 ([asr/tiny.rs](../../crates/utter-engines/src/asr/tiny.rs)). The original was tried first and is not offered.
 

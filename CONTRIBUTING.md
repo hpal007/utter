@@ -1,6 +1,9 @@
 # Contributing to Utter
 
-Utter is a dictation and meeting app for macOS and Windows, built in Rust and Tauri 2. It runs
+Utter is a personal learning project by one person, open so others can learn from it. Questions, fixes
+and reports are welcome.
+
+It is a dictation and meeting app for macOS and Windows, built in Rust and Tauri 2. It runs
 in the background with a dictation overlay and a menu bar icon: hold a key, speak, and the
 words land in the focused field, optionally cleaned up by a local or cloud model. It also
 records calls and writes them up with speakers and a summary. Speech recognition runs on the
