@@ -156,10 +156,7 @@ h1 {
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.045em;
-}
-
-h1 span {
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .hero-say p {

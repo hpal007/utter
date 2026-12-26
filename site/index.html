@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Utter · A personal project to learn how speech and language models work</title>
-    <meta name="description" content="A personal learning project by Harishchandra Pal: a free, open-source dictation and meeting notes app for macOS and Windows, with a Hinglish speech model and text cleanup models fine-tuned for it." />
+    <title>Utter · Dictation for Hindi and English</title>
+    <meta name="description" content="Dictation and meeting notes for Hindi and English, with speech and cleanup models fine-tuned for the job. A personal, open-source learning project by Harishchandra Pal." />
     <meta property="og:title" content="Utter" />
-    <meta property="og:description" content="A dictation app I built to learn how speech and language models work. Free and open source." />
+    <meta property="og:description" content="Dictation for Hindi and English, built to learn how speech and language models work. Free and open source." />
     <meta property="og:type" content="website" />
     <meta name="theme-color" content="#df9f76" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -20,21 +20,18 @@
       <header class="wrap bar">
         <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36" />Utter</a>
         <nav aria-label="Main">
-          <a class="bar-link" href="#features">What it does</a>
+          <a class="bar-link" href="#models">Models</a>
+          <a class="bar-link" href="#meetings">Meetings</a>
           <a class="bar-link" href="https://github.com/hpal007/utter">GitHub</a>
           <a class="button" href="#download">Download</a>
         </nav>
       </header>
 
       <section class="wrap hero-say">
-        <h1>A learning <span>project</span></h1>
+        <h1>Dictation for Hindi and English</h1>
         <p>
-          I built Utter to learn how speech and language models work. I fine-tuned a small Hinglish speech
-          model and a text cleanup model, and this app is where I use them. It’s a personal project, free
-          and open source, so others can learn from it too.
-        </p>
-        <p>
-          Hold a key, speak, and your words land where you are typing. Utter writes up your calls too.
+          Speak in Hindi, English or both in one sentence, and the words land where you are typing.
+          I built Utter because I was curious how speech and language models work.
         </p>
         <div class="buttons">
           <a class="button big" href="#download">Download</a>
@@ -60,29 +57,30 @@
       <ul class="wrap facts">
         <li><b>Free and open source</b>MIT or Apache 2.0</li>
         <li><b>Speech stays with you</b>Recognised on your computer</li>
-        <li><b>Hindi and English, mixed</b>38 more with a larger model</li>
+        <li><b>Hindi and English</b>Mixed in one sentence</li>
         <li><b>No bot in your calls</b>No account to make</li>
       </ul>
 
-      <section class="wrap features" id="features">
-        <article class="feature">
+      <section class="wrap features">
+        <article class="feature" id="models">
           <div class="say">
-            <h2>Dictate into any app</h2>
-            <p>Hold the key, talk, let go. The text goes into the field you were in, whether that is an email, a chat or your editor.</p>
-            <p>Turn on cleanup and a model fixes punctuation and drops the filler words. Run that model on your computer, or use a cloud provider you choose.</p>
+            <h2>Two models, fine&#8209;tuned for this</h2>
+            <p>Utter doesn’t just use open models as they come. I trained two kinds further for this job.</p>
+            <p><a href="https://huggingface.co/hpal007/tinyasr-utter">TinyASR-Utter</a> turns speech into text. It started as Telegram’s TinyASR, and makes fewer mistakes on calls than the original.</p>
+            <p><a href="https://huggingface.co/hpal007/utter-dictation-cleanup-GGUF">Utter cleanup</a> removes the “um”s and false starts and adds punctuation. It started as Qwen3-1.7B, with a second version from Gemma 4 E2B. You choose whether to turn it on.</p>
           </div>
-          <div class="paper terracotta" role="img" aria-label="Example: what was said, and the cleaned-up text">
-            <small>You said</small>
+          <div class="paper terracotta" role="img" aria-label="Example: the words the speech model hears, and the text the cleanup model writes">
+            <small>TinyASR-Utter hears</small>
             <p>um so can we move the review to uh thursday no friday morning</p>
             <hr />
-            <small>It typed</small>
+            <small>Utter cleanup writes</small>
             <p class="strong">Can we move the review to Friday morning?</p>
           </div>
         </article>
 
-        <article class="feature flip">
+        <article class="feature flip" id="meetings">
           <div class="say">
-            <h2>Notes from a call</h2>
+            <h2>Notes from your meetings</h2>
             <p>Utter records your microphone and the other side separately, so nothing joins the call. Follow it live as it is said.</p>
             <p>Afterwards you get a transcript with the speakers told apart, a summary and the tasks.</p>
           </div>
@@ -92,36 +90,6 @@
             <hr />
             <p><b>Asha</b> tests the installer by Tuesday</p>
             <p><b>Ravi</b> sends the slides for review</p>
-          </div>
-        </article>
-
-        <article class="feature">
-          <div class="say">
-            <h2>A dictionary of your words</h2>
-            <p>Correct a name once after a dictation and it goes into your dictionary, which helps it come out right next time.</p>
-            <p>Snippets turn a short phrase into a longer text.</p>
-          </div>
-          <div class="paper sand" role="img" aria-label="Example: words in the dictionary and a snippet">
-            <small>Dictionary</small>
-            <p class="pair"><span>blue fern</span><b>BlueFern</b></p>
-            <p class="pair"><span>post gress</span><b>Postgres</b></p>
-            <hr />
-            <small>Snippet</small>
-            <p class="pair"><span>my address</span><b>14 Garden Road, Pune</b></p>
-          </div>
-        </article>
-
-        <article class="feature flip">
-          <div class="say">
-            <h2>Everything from a terminal</h2>
-            <p>The <code>utter</code> command reaches your settings, models, history and meetings, so you can use them in scripts.</p>
-            <p>Every dictation is kept with its recording, so you can play it, search it, correct it or export it.</p>
-          </div>
-          <div class="paper ink" role="img" aria-label="Example: commands typed in a terminal">
-            <pre><i>$</i> utter models pull tinyasr-utter
-<i>$</i> utter config set hold "Right Option"
-<i>$</i> utter meeting start
-<i>$</i> utter meeting name 2 Asha</pre>
           </div>
         </article>
       </section>

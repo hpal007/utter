@@ -18,26 +18,16 @@ Made by Harishchandra Pal.
 ### Speech to text: TinyASR-Utter
 
 - **Start:** [TinyASR](https://github.com/dkaraush/tinyasr), Telegram's small speech-to-text model.
-- **Training:** I trained its Hindi model further on 20 hours of speech: 8 of Hinglish, 6 of Hindi
-  and 6 of English. 6.8 of those hours are the public
-  [VAANI](https://huggingface.co/datasets/ARTPARK-IISc/Vaani) set; the rest is not released.
-- **Result:** the share of words it gets wrong, so lower is better.
-
-| Test | TinyASR | TinyASR-Utter |
-|---|---|---|
-| Recorded calls, 297 clips | 26.0% | 21.8% |
-| Hinglish dictation, 40 clips | 25.8% | 24.2% |
-| English dictation, 199 clips, with the Hindi model | 22.5% | 23.0% |
-
-- **Limits:** only the gain on calls is larger than chance. The tests are small and private, and the
-  reference text for the calls came from another speech app, not checked by ear. It still drops words
-  and misspells rare names.
+- **Training:** I collected Hinglish, Hindi and English speech from several sources, cleaned and
+  corrected the labels, and trained its Hindi model further on 20 hours of it.
+- **Result:** it makes fewer mistakes on calls than the original. On short dictation the two are about
+  the same. It still drops words sometimes and misspells rare names.
 - **Training settings matter:** with settings meant for a brand-new model, its error more than doubled
   in 50 steps. A model that is already trained needs much smaller changes.
-- **So does how the model is read:** keeping four guesses at a sentence, not one, made it return
-  nothing for 34 of the 297 call clips. With one guess, that was 1.
+- **So does how the model is read:** keeping four guesses at a sentence, not one, made whole sentences
+  go missing.
 
-The model, its files and its limits: [tinyasr-utter](https://huggingface.co/hpal007/tinyasr-utter).
+The model: [tinyasr-utter](https://huggingface.co/hpal007/tinyasr-utter).
 
 ### Cleaning up the text
 
@@ -45,24 +35,17 @@ The model, its files and its limits: [tinyasr-utter](https://huggingface.co/hpal
   punctuation.
 - **Start:** Qwen3-1.7B and Gemma 4 E2B, two small open language models.
 - **Training:** LoRA, which trains a small set of added weights and leaves the original model as it
-  is. The examples were 7,783 pairs of raw and clean text: 4,142 from my own dictations and 3,641
-  written by other language models. The Qwen one took about five hours on a Mac with 18 GB of memory.
-- **Result:** on 383 dictations kept out of training.
-
-| | Qwen | Gemma |
-|---|---|---|
-| Exactly the text I wanted | 36% | 39% |
-| Words lost | 4.7% | 4.7% |
-| Dictations where it made up a word that carries meaning | 5% | 5% |
-
-- **Limits:** the real examples and the test are one person's dictation, mostly about software. Spoken
-  lists are often left as a paragraph.
+  is. I used 7,783 reviewed pairs of raw and clean text. The Qwen one took about five hours on a Mac
+  with 18 GB of memory.
+- **Result:** good at fillers, punctuation and false starts. It sometimes loses or changes a word, and
+  often leaves a spoken list as a paragraph.
 - **Shrinking a model can change what it says:** stored at 5 bits per weight, it turned "should not
   wait" into "should wait". I use 6 bits.
 - **More made-up examples did not fix lists:** I added 147, and it got no better at them.
 
-The models and their prompt:
-[utter-dictation-cleanup-GGUF](https://huggingface.co/hpal007/utter-dictation-cleanup-GGUF).
+The models: [utter-dictation-cleanup-GGUF](https://huggingface.co/hpal007/utter-dictation-cleanup-GGUF).
+
+The best way to judge them is to install Utter and try them.
 
 ## What the app does
 
