@@ -84,8 +84,13 @@ pub struct Settings {
     /// Where the overlay floats on its screen, where it was last dropped; `None` for the bottom
     /// middle.
     pub overlay_place: Option<OverlayPlace>,
+    /// Whether the overlay rests as a small pill of tiny U's while nothing goes on (on by default),
+    /// or hides.
+    pub resting_pill: bool,
     /// Whether a detected call is offered for recording on the overlay (on by default).
     pub ask_to_record_calls: bool,
+    /// Whether GitHub is asked once a day if a new version is out (on by default).
+    pub check_for_updates: bool,
     /// The speech model that transcribes a meeting after the call, a catalog id
     /// (`utter models list`). `None` until chosen, as only chosen models run.
     pub meeting_model: Option<String>,
@@ -360,7 +365,9 @@ impl Default for Settings {
             context_awareness: true,
             appearance: Appearance::default(),
             overlay_place: None,
+            resting_pill: true,
             ask_to_record_calls: true,
+            check_for_updates: true,
             meeting_model: None,
             meeting_words_model: MeetingWordsModel::Nemotron,
             meeting_summary: MeetingSummarySource::Off,

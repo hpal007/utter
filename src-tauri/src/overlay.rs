@@ -1,10 +1,11 @@
 //! The recording overlay: a window created hidden at launch that never takes focus from the
 //! person's text field (reference/guides/tauri.md, "The recording overlay"). It shows dictation
-//! status, notices and a call's offer, is hidden while nothing goes on (a meeting shows its
-//! running time beside the menu bar icon instead), and is
-//! left out of screen captures and sharing.
+//! status, notices, a call's offer and a recording meeting, rests as a small pill of tiny U's while
+//! nothing goes on (or hides, with `resting_pill` off), and is left out of screen captures and
+//! sharing.
 
-use crate::settings::{Appearance, OverlayPlace, Settings, SettingsStore};
+use crate::meeting::Refused;
+use crate::settings::{Appearance, OverlayPlace, Settings, SettingsExt, SettingsStore};
 use serde::{Deserialize, Serialize};
 use std::mem::Discriminant;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -12,8 +13,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_specta::Event;
+use utter_common::protocol::Fix;
 use utter_core::dictation::{cleanup_timeout, recording_clock};
-use utter_core::shortcuts::session;
+use utter_core::shortcuts::Role;
+use utter_platform::permissions::{self, PermissionKind};
 
 pub const LABEL: &str = "overlay";
 /// The widest capsule (a notice) and the tallest (a five-line notice). The window is these plus the shadow margin on every side, one size for
@@ -24,7 +27,7 @@ const SHADOW_MARGIN: f64 = 28.0;
 const WIDTH: f64 = CARD_WIDTH + 2.0 * SHADOW_MARGIN;
 const HEIGHT: f64 = CARD_HEIGHT + 2.0 * SHADOW_MARGIN;
 /// Space between the capsule and the nearest edges of the screen's usable area.
-const EDGE_GAP: f64 = 20.0;
+const EDGE_GAP: f64 = 14.0;
 /// How long the capsule fades before the window hides.
 const FADE: Duration = Duration::from_millis(260);
 /// How long a call is offered before the offer goes, recording nothing.
@@ -48,6 +51,12 @@ const MEETING_WATCH_INTERVAL: Duration = Duration::from_millis(300);
 const POINTER_POLL_NEAR: Duration = Duration::from_millis(50);
 /// How often the pointer is checked otherwise.
 const POINTER_POLL_FAR: Duration = Duration::from_millis(200);
+/// How long the pointer stays on the resting pill before it says its key, so one passing over
+/// changes nothing.
+const HINT_AFTER: Duration = Duration::from_millis(120);
+/// How often the resting pill looks whether the pointer is on another screen, or the screen's
+/// usable area changed.
+const FOLLOW_INTERVAL: Duration = Duration::from_secs(1);
 /// How far from the panel, in points, the pointer is checked at the full rate.
 const NEAR_DISTANCE: f64 = 150.0;
 /// Room around the panel that still counts as over it, in points.
@@ -108,6 +117,43 @@ pub fn settings_changed(app: &AppHandle, settings: &Settings) {
     if let Err(error) = look.emit(app) {
         tracing::warn!(%error, "the look not sent");
     }
+    // On its own thread: this one holds the settings, which showing the overlay reads.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let _changing = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let ready = resting(&handle.state::<Arc<SettingsStore>>().get());
+        let changed = {
+            let mut kept = READY.lock().unwrap_or_else(PoisonError::into_inner);
+            let changed = *kept != ready;
+            *kept = ready;
+            changed
+        };
+        if changed && IDLE.load(Ordering::SeqCst) {
+            change(&handle, OverlayState::Hidden);
+        }
+    });
+}
+
+/// The pill shown while nothing goes on, with the key that dictates: the one held, else the one
+/// pressed. `None` when the settings turn it off.
+fn resting(settings: &Settings) -> Option<OverlayState> {
+    let key = |role| settings.key_in_effect(role).filter(|key| key != "off");
+    let held = key(Role::Hold);
+    settings.resting_pill.then(|| OverlayState::Resting {
+        hold: held.is_some(),
+        key: held.or_else(|| key(Role::Toggle)),
+        pointed: false,
+    })
+}
+
+/// The page is listening: it gets what rests now, sent before it could hear it.
+#[tauri::command]
+pub async fn overlay_ready(app: AppHandle) -> Result<(), String> {
+    let _changing = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    if IDLE.load(Ordering::SeqCst) {
+        change(&app, OverlayState::Hidden);
+    }
+    Ok(())
 }
 
 /// What the overlay shows.
@@ -115,17 +161,18 @@ pub fn settings_changed(app: &AppHandle, settings: &Settings) {
 #[serde(tag = "phase", rename_all = "camelCase")]
 pub enum OverlayState {
     Hidden,
-    /// `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07", or, in its
-    /// last 30 s, the time left before the recording limit (`countdown`); `seconds` is how long
-    /// it has run in whole seconds and `used` how much of the limit that is, 0.0..=1.0;
-    /// `hands_free` when no key is held for it (the Toggle key, or a double tap), so the pill
-    /// offers ✕ and the seconds, which type it.
+    /// Nothing goes on: a small pill of tiny U's. With the pointer on it (`pointed`) it says the key
+    /// that dictates, held (`hold`) or pressed; `None` with neither set or for a key with no name.
+    Resting {
+        key: Option<String>,
+        hold: bool,
+        pointed: bool,
+    },
+    /// `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07"; `hands_free` when
+    /// no key is held for it (the Toggle key, or a double tap), so the pill offers ✕ and ✓.
     Listening {
         level: f32,
         clock: String,
-        countdown: bool,
-        seconds: u32,
-        used: f32,
         hands_free: bool,
     },
     /// `note` says a slow cleanup is still going.
@@ -143,6 +190,12 @@ pub enum OverlayState {
     /// A call was noticed: Record, a cross and a ring that runs out in [`CALL_OFFER_TIME`].
     CallOffer {
         name: String,
+    },
+    /// A meeting did not start: `why`, a cross and the button that sees to it. Up until it is
+    /// pressed, a meeting records, or the call ends ([`meeting_refused`]).
+    MeetingRefused {
+        why: String,
+        fix: Fix,
     },
     /// A meeting records: how long, "12:04", and each side's level, 0.0..=1.0, you (the
     /// microphone) and them (the call). Shown whenever nothing else is; a click on it opens the
@@ -184,41 +237,20 @@ fn message(state: &OverlayState) -> Discriminant<OverlayState> {
     }
 }
 
-/// The countdown, the limit and the hands-free buttons the capsule shows beside a dictation's
-/// voice.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct ListeningStatus {
-    /// Seconds left before the recording limit, once 30 or fewer.
-    pub remaining: Option<u32>,
-    /// The recording limit in seconds; 0 when there is none to show.
-    pub limit: f64,
-    pub hands_free: bool,
-}
-
 impl OverlayState {
     /// Listening at `level`, `seconds` into the recording.
-    pub fn listening(level: f32, seconds: f64, status: ListeningStatus) -> Self {
+    pub fn listening(level: f32, seconds: f64, hands_free: bool) -> Self {
         Self::Listening {
             level,
-            clock: status.remaining.map_or_else(
-                || recording_clock::text(recording_clock::elapsed_seconds(0.0, seconds)),
-                session::countdown_text,
-            ),
-            countdown: status.remaining.is_some(),
-            seconds: seconds.max(0.0) as u32,
-            used: if status.limit > 0.0 {
-                (seconds / status.limit).clamp(0.0, 1.0) as f32
-            } else {
-                0.0
-            },
-            hands_free: status.hands_free,
+            clock: recording_clock::text(recording_clock::elapsed_seconds(0.0, seconds)),
+            hands_free,
         }
     }
 }
 
 /// Whether the overlay is shown or about to be (false from the start of its fade).
 static VISIBLE: AtomicBool = AtomicBool::new(false);
-/// Whether the overlay takes clicks: a call's offer, or Keep or Discard.
+/// Whether the pointer on the panel is the overlay's, to click or drag it, not the app's under it.
 static INTERACTIVE: AtomicBool = AtomicBool::new(false);
 /// The notice shown, if one is: `Some` of the page it opens when clicked, if it opens one.
 static NOTICE_OPENS: Mutex<Option<Option<String>>> = Mutex::new(None);
@@ -229,6 +261,10 @@ static POINTER_OVER: AtomicBool = AtomicBool::new(false);
 static PANEL_SHAPE: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, SHADOW_MARGIN));
 /// Whether a call's offer is shown.
 static OFFERING: AtomicBool = AtomicBool::new(false);
+/// Whether a meeting's refusal is shown.
+static REFUSING: AtomicBool = AtomicBool::new(false);
+/// The recording refused last, for its Try again.
+static REFUSED: Mutex<Option<Wanted>> = Mutex::new(None);
 /// Whether a dictation shows: loading, recording or finishing.
 static DICTATING: AtomicBool = AtomicBool::new(false);
 /// What the overlay asks now, which ⌥↩ and ⌥⎋ answer; `None` while it asks nothing.
@@ -237,11 +273,19 @@ static ASKED: Mutex<Option<Asked>> = Mutex::new(None);
 static KEEP_ASKED: Mutex<Option<String>> = Mutex::new(None);
 /// Whether a dictation's recording is shown, so its meter may update it.
 static LISTENING: AtomicBool = AtomicBool::new(false);
-/// Whether nothing is going on: the overlay hidden.
+/// Whether nothing is going on: the overlay hidden, at rest or showing the recording meeting.
 static IDLE: AtomicBool = AtomicBool::new(true);
 /// The recording meeting's pill, shown in place of nothing (`watch_meeting`); `None` while no
 /// meeting records.
-static RESTING: Mutex<Option<OverlayState>> = Mutex::new(None);
+static MEETING: Mutex<Option<OverlayState>> = Mutex::new(None);
+/// The resting pill, shown in place of nothing while no meeting records ([`resting`]); `None`
+/// when turned off.
+static READY: Mutex<Option<OverlayState>> = Mutex::new(None);
+/// Whether the resting pill shows, and whether it shows its key.
+static RESTS: AtomicBool = AtomicBool::new(false);
+static POINTED: AtomicBool = AtomicBool::new(false);
+/// Whether the overlay is being dragged.
+static DRAGGED: AtomicBool = AtomicBool::new(false);
 /// Whether the meeting's pill shows.
 static MEETING_SHOWN: AtomicBool = AtomicBool::new(false);
 /// Whether what shows sits at the bottom middle wherever the overlay was put: a call's offer.
@@ -333,12 +377,26 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Lets clicks on the overlay through to the app under it, or takes them.
+fn let_clicks_through<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    through: bool,
+) -> tauri::Result<()> {
+    #[cfg(windows)]
+    utter_platform::window::let_clicks_through(window.hwnd()?.0 as isize, through);
+    #[cfg(not(windows))]
+    window.set_ignore_cursor_events(through)?;
+    Ok(())
+}
+
 /// Follows the pointer while the overlay takes clicks: the window takes them only while the
 /// pointer is over the panel. The pointer is read less often while it is far from the panel.
 /// Runs for the app's life.
 fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
     std::thread::spawn(move || {
         let mut wait = POINTER_POLL_FAR;
+        let mut came_on: Option<Instant> = None;
+        let mut followed = Instant::now();
         loop {
             std::thread::sleep(wait);
             let taking = VISIBLE.load(Ordering::SeqCst) && INTERACTIVE.load(Ordering::SeqCst);
@@ -351,13 +409,21 @@ fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
             } else {
                 POINTER_POLL_NEAR
             };
+            came_on = over.then(|| came_on.unwrap_or_else(Instant::now));
+            point_at_resting(&app, came_on.is_some_and(|at| at.elapsed() >= HINT_AFTER));
+            if followed.elapsed() >= FOLLOW_INTERVAL {
+                followed = Instant::now();
+                if !over {
+                    follow_screen(&app);
+                }
+            }
             if POINTER_OVER.swap(over, Ordering::SeqCst) == over {
                 continue;
             }
             let handle = app.clone();
             let switched = app.run_on_main_thread(move || {
                 if let Some(window) = handle.get_webview_window(LABEL)
-                    && let Err(error) = window.set_ignore_cursor_events(!over)
+                    && let Err(error) = let_clicks_through(&window, !over)
                 {
                     tracing::warn!(%error, "overlay clicks not switched");
                 }
@@ -367,6 +433,40 @@ fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
             }
         }
     });
+}
+
+/// Shows the resting pill's key while the pointer is on it (`on`), if it is the resting pill that
+/// shows.
+fn point_at_resting<R: Runtime>(app: &AppHandle<R>, on: bool) {
+    let differs = || RESTS.load(Ordering::SeqCst) && POINTED.load(Ordering::SeqCst) != on;
+    if !differs() {
+        return;
+    }
+    let _changing = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let ready = READY.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    if differs()
+        && let Some(OverlayState::Resting { key, hold, .. }) = ready
+    {
+        change(
+            app,
+            OverlayState::Resting {
+                key,
+                hold,
+                pointed: on,
+            },
+        );
+    }
+}
+
+/// Moves the resting pill to its place on the pointer's screen, when that is another screen or
+/// the screen's usable area changed (the Dock came or went).
+fn follow_screen<R: Runtime>(app: &AppHandle<R>) {
+    if !RESTS.load(Ordering::SeqCst) || DRAGGED.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Some(monitor) = pointer_screen(app) {
+        place_on(app, &monitor);
+    }
 }
 
 /// Keeps the recording meeting's pill current, 20 times a second while one records: shown when
@@ -386,7 +486,7 @@ fn watch_meeting<R: Runtime>(app: AppHandle<R>) {
             let recording = pill.is_some();
             {
                 let _changing = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-                (*RESTING.lock().unwrap_or_else(PoisonError::into_inner)).clone_from(&pill);
+                (*MEETING.lock().unwrap_or_else(PoisonError::into_inner)).clone_from(&pill);
                 match pill {
                     Some(pill) if MEETING_SHOWN.load(Ordering::SeqCst) => {
                         if let Err(error) = pill.emit_to(&app, LABEL) {
@@ -496,16 +596,25 @@ fn set_unless_moved<R: Runtime>(
 }
 
 /// [`set`]'s work, with `STATE_LOCK` held; returns the new generation. Nothing to show is the
-/// recording meeting's pill while one records.
+/// recording meeting's pill while one records, else the resting pill unless it is turned off.
 fn change<R: Runtime>(app: &AppHandle<R>, state: OverlayState) -> u64 {
     let state = match state {
-        OverlayState::Hidden => RESTING
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            .unwrap_or(OverlayState::Hidden),
+        OverlayState::Hidden => {
+            let kept = |pill: &Mutex<Option<OverlayState>>| {
+                pill.lock().unwrap_or_else(PoisonError::into_inner).clone()
+            };
+            kept(&MEETING)
+                .or_else(|| kept(&READY))
+                .unwrap_or(OverlayState::Hidden)
+        }
         state => state,
     };
+    let rests = matches!(state, OverlayState::Resting { .. });
+    RESTS.store(rests, Ordering::SeqCst);
+    POINTED.store(
+        matches!(state, OverlayState::Resting { pointed: true, .. }),
+        Ordering::SeqCst,
+    );
     let meeting = matches!(state, OverlayState::Meeting { .. });
     MEETING_SHOWN.store(meeting, Ordering::SeqCst);
     // A call's offer sits at the bottom middle: the page hears the look for it before the state.
@@ -519,6 +628,10 @@ fn change<R: Runtime>(app: &AppHandle<R>, state: OverlayState) -> u64 {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     OFFERING.store(
         matches!(state, OverlayState::CallOffer { .. }),
+        Ordering::SeqCst,
+    );
+    REFUSING.store(
+        matches!(state, OverlayState::MeetingRefused { .. }),
         Ordering::SeqCst,
     );
     LISTENING.store(
@@ -540,17 +653,18 @@ fn change<R: Runtime>(app: &AppHandle<R>, state: OverlayState) -> u64 {
         *shown = message;
         new
     };
-    // The meeting's pill gives way to anything, as nothing would.
-    IDLE.store(hidden || meeting, Ordering::SeqCst);
+    // The meeting's pill and the resting one give way to anything, as nothing would.
+    IDLE.store(hidden || meeting || rests, Ordering::SeqCst);
     let asked = Asked::of(&state);
     let opens = match &state {
         OverlayState::Notice { opens, .. } => Some(opens.clone()),
         _ => None,
     };
     // A notice takes a click: one that opens its fix opens it, any other goes away; the meeting's
-    // pill opens the live transcript.
+    // pill opens the live transcript; the resting pill is dragged; a refusal has its buttons.
+    let refused = REFUSING.load(Ordering::SeqCst);
     INTERACTIVE.store(
-        asked.is_some() || opens.is_some() || meeting,
+        asked.is_some() || opens.is_some() || refused || meeting || rests,
         Ordering::SeqCst,
     );
     *NOTICE_OPENS.lock().unwrap_or_else(PoisonError::into_inner) = opens;
@@ -661,6 +775,7 @@ fn drag(app: &AppHandle) -> bool {
     if !held() {
         return false;
     }
+    DRAGGED.store(true, Ordering::SeqCst);
     let began = Instant::now();
     let mut at: Option<(f64, f64)> = None;
     while held() && began.elapsed() < MAX_DRAG_TIME {
@@ -678,6 +793,7 @@ fn drag(app: &AppHandle) -> bool {
     if let Some(at) = at {
         settle(app, at);
     }
+    DRAGGED.store(false, Ordering::SeqCst);
     moved
 }
 
@@ -756,11 +872,15 @@ fn keep_on_screen<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
-    let Some(monitor) = window.current_monitor().ok().flatten() else {
-        return;
-    };
+    if let Some(monitor) = window.current_monitor().ok().flatten() {
+        place_on(app, &monitor);
+    }
+}
+
+/// Moves the shown overlay to its place on `monitor`, unless it is there.
+fn place_on<R: Runtime>(app: &AppHandle<R>, monitor: &tauri::Monitor) {
     let position = placement(
-        &monitor,
+        monitor,
         shown_place(app.state::<Arc<SettingsStore>>().get().overlay_place),
     );
     let placed = *PLACED_AT.lock().unwrap_or_else(PoisonError::into_inner);
@@ -769,22 +889,6 @@ fn keep_on_screen<R: Runtime>(app: &AppHandle<R>) {
     if !unchanged {
         move_to(app, position);
     }
-}
-
-/// A click on the overlay that failed, said on the overlay: the webview only drops the error.
-fn say_click_failed(app: &AppHandle, headline: &str, why: &impl std::fmt::Display) {
-    tracing::warn!(%why, headline, "an overlay click failed");
-    show_for(
-        app,
-        OverlayState::Notice {
-            kind: NoticeKind::Problem,
-            headline: headline.to_owned(),
-            // The cause is in the log, above.
-            detail: "Try again.".into(),
-            opens: None,
-        },
-        CLICK_FAILURE_NOTICE_TIME,
-    );
 }
 
 /// Shows "transcribing", then at 3 s and again at 9 s says the work is still going, unless the
@@ -812,7 +916,7 @@ pub fn transcribing<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// Whether nothing shows, so a call may be offered.
+/// Whether nothing goes on, so a call may be offered.
 pub fn idle() -> bool {
     IDLE.load(Ordering::SeqCst)
 }
@@ -972,12 +1076,106 @@ pub async fn overlay_dictation_discard(app: AppHandle) -> Result<(), String> {
 /// Records the call offered, saying in the overlay when it could not start.
 fn record_call(app: &AppHandle) -> Result<(), String> {
     let calls = Arc::clone(&app.state::<Arc<crate::calls::Calls>>());
-    let recorded = calls.record(app);
-    if let Err(why) = &recorded {
+    calls.record(app).map_err(|refused| {
+        let why = refused.why.clone();
         // In place of the offer, which would otherwise count down as if the call recorded.
-        say_click_failed(app, "The meeting did not start.", why);
+        meeting_refused(app, refused, Wanted::default());
+        why
+    })
+}
+
+/// A recording asked for: its title when it was given one, and whether it joined a call by its
+/// link, with whose end it stops.
+#[derive(Debug, Clone, Default)]
+pub struct Wanted {
+    pub title: Option<String>,
+    pub joined: bool,
+}
+
+/// Says that the meeting `wanted` did not start and why, with the button that sees to it. It stays
+/// while the call is on; with no call to end it, [`NOTICE_WITH_FIX_TIME`]. A refusal nothing sees
+/// to is a notice. Over a dictation it waits. Blocking.
+pub fn meeting_refused(app: &AppHandle, refused: Refused, wanted: Wanted) {
+    const HEADLINE: &str = "The meeting did not start.";
+    tracing::warn!(why = %refused.why, fix = ?refused.fix, "a meeting did not start");
+    let Some(fix) = refused.fix else {
+        let notice = OverlayState::Notice {
+            kind: NoticeKind::Problem,
+            headline: HEADLINE.into(),
+            detail: refused.why,
+            opens: None,
+        };
+        tell(app, notice, CLICK_FAILURE_NOTICE_TIME);
+        return;
+    };
+    *REFUSED.lock().unwrap_or_else(PoisonError::into_inner) = Some(wanted);
+    let state = OverlayState::MeetingRefused {
+        why: refused.why,
+        fix,
+    };
+    let generation = loop {
+        {
+            let _changing = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+            if !dictating() {
+                break change(app, state);
+            }
+        }
+        std::thread::sleep(FREE_POLL);
+    };
+    // Asked once it shows, so a call that ends from here on takes it down (`Calls::scan`).
+    if app.state::<Arc<crate::calls::Calls>>().current().is_none() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(NOTICE_WITH_FIX_TIME);
+            set_unless_moved(&handle, OverlayState::Hidden, generation);
+        });
     }
-    recorded
+}
+
+/// Takes a meeting's refusal down if it is showing: a meeting records, or the call ended.
+pub fn withdraw_refusal<R: Runtime>(app: &AppHandle<R>) {
+    if REFUSING.load(Ordering::SeqCst) {
+        set(app, OverlayState::Hidden);
+    }
+}
+
+/// A click on ✕ in a meeting's refusal.
+#[tauri::command]
+pub async fn overlay_refusal_close(app: AppHandle) -> Result<(), String> {
+    utter_platform::context::return_keyboard();
+    withdraw_refusal(&app);
+    Ok(())
+}
+
+/// A click on the button in a meeting's refusal: the OS's microphone page, after which the call is
+/// offered again, or another try.
+#[tauri::command]
+pub async fn overlay_refusal_fix(fix: Fix, app: AppHandle) -> Result<(), String> {
+    utter_platform::context::return_keyboard();
+    withdraw_refusal(&app);
+    tauri::async_runtime::spawn_blocking(move || match fix {
+        Fix::AllowMicrophone => {
+            permissions::open_settings(PermissionKind::Microphone);
+            app.state::<Arc<crate::calls::Calls>>().offer_once_allowed();
+        }
+        Fix::TryAgain => {
+            let wanted = REFUSED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+                .unwrap_or_default();
+            match crate::meeting::start(&app, wanted.title.clone()) {
+                Ok(_) if wanted.joined => {
+                    app.state::<Arc<crate::calls::Calls>>()
+                        .stops_with_the_call();
+                }
+                Ok(_) => {}
+                Err(refused) => meeting_refused(&app, refused, wanted),
+            }
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// Whether a dictation shows, which a stopped meeting's question waits for.
@@ -1157,7 +1355,14 @@ fn hide_now<R: Runtime>(app: &AppHandle<R>) {
             panel.hide();
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    if let Some(hwnd) = app
+        .get_webview_window(LABEL)
+        .and_then(|window| window.hwnd().ok())
+    {
+        utter_platform::window::hide(hwnd.0 as isize);
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.hide();
     }
@@ -1229,7 +1434,7 @@ mod tests {
     #[test]
     fn a_dictation_is_one_message_and_a_notice_after_it_a_new_one() {
         let dictation = message(&OverlayState::Transcribing { note: None });
-        let listening = OverlayState::listening(0.5, 3.0, ListeningStatus::default());
+        let listening = OverlayState::listening(0.5, 3.0, false);
         assert_eq!(message(&listening), dictation);
         let notice = OverlayState::Notice {
             kind: NoticeKind::Problem,
@@ -1238,6 +1443,22 @@ mod tests {
             opens: None,
         };
         assert_ne!(message(&notice), dictation);
+    }
+
+    #[test]
+    fn the_resting_pill_names_the_key_that_dictates_and_can_be_turned_off() {
+        let mut settings = Settings::default();
+        let Some(OverlayState::Resting {
+            key: Some(held),
+            hold: true,
+            pointed: false,
+        }) = resting(&settings)
+        else {
+            panic!("it rests with the default hold key");
+        };
+        assert_eq!(settings.key_in_effect(Role::Hold), Some(held));
+        settings.resting_pill = false;
+        assert_eq!(resting(&settings), None);
     }
 
     #[test]

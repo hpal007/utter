@@ -5,6 +5,7 @@
  * of the page does not take them away.
  */
 import { ask } from "./ask";
+import { placeMenu } from "./controls";
 import { el, icon } from "./el";
 import { focusBack, keepTab } from "./focus";
 import type { Folder } from "../bindings";
@@ -62,9 +63,7 @@ function showMenu(menu: HTMLElement, anchor: HTMLElement): () => void {
   });
   document.body.append(menu);
   const place = anchor.getBoundingClientRect();
-  const { width, height } = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(8, Math.min(place.left, window.innerWidth - width - 8))}px`;
-  menu.style.top = `${Math.min(place.bottom + 4, window.innerHeight - height - 8)}px`;
+  placeMenu(menu, place.left, place.bottom + 4);
   document.addEventListener("mousedown", away, true);
   window.addEventListener("blur", close);
   window.addEventListener("resize", close);

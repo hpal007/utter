@@ -1,13 +1,14 @@
 /** Tests for what the Dictation page makes of Utter's answers (`dictations.ts`). */
 import { describe, expect, it } from "vitest";
-import type { HistoryEntry_Serialize as HistoryEntry } from "../bindings";
+import type { DictationDetail_Serialize as DictationDetail, HistoryEntry_Serialize as HistoryEntry } from "../bindings";
 import {
   byDay,
   dayName,
   days,
-  details,
+  fixes,
+  foldLine,
   keepSelected,
-  modelShown,
+  made,
   shortModel,
   spoken,
 } from "./dictations";
@@ -80,42 +81,49 @@ describe("what is said of a dictation", () => {
     expect(shortModel("Nemotron")).toBe("Nemotron");
   });
 
-  it("names a model and where it ran", () => {
-    expect(modelShown({ name: "Nemotron", device: "this Mac" })).toBe("Nemotron · on this Mac");
-    expect(modelShown({ name: "Utter dictation cleanup Gemma v4-rules (local)", device: "this Mac" })).toBe(
-      "Gemma v4-rules · on this Mac",
-    );
-    expect(modelShown({ name: "anthropic · claude-haiku", device: null })).toBe("anthropic · claude-haiku");
-    expect(modelShown(null)).toBe("");
+  it("says how it was made, leaving out what is not known", () => {
+    const speechModel = { name: "Nemotron", device: "this Mac" };
+    const cleanupModel = { name: "Utter dictation cleanup Gemma v4-rules (local)", device: "this Mac" };
+    expect(made(row("a", "", { speechModel, cleanupModel, totalMs: 591 }))).toBe("Heard by Nemotron, cleaned by Gemma v4-rules, in 0.6 s.");
+    expect(made(row("a", "", { speechModel }))).toBe("Heard by Nemotron.");
+    expect(made(row("a", "", { totalMs: 591 }))).toBe("Done in 0.6 s.");
+    expect(made(row("a", ""))).toBe("");
   });
 
-  it("lists the models, the time taken, then a correction and a failure", () => {
-    const entry = row("a", "", {
-      failure: "No speech heard",
-      speechModel: { name: "Nemotron", device: "this Mac" },
-      totalMs: 591,
-    });
-    const shown = { entry, changes: [], heard: "", cleaned: "", corrected: "Send the deck now.", recording: null };
-    expect(details(entry, shown)).toEqual([
-      { label: "Speech model", value: "Nemotron · on this Mac" },
-      { label: "Cleanup", value: "None" },
-      { label: "Time taken", value: "0.6 s" },
-      { label: "Corrected", value: "Send the deck now." },
-      { label: "Failed", value: "No speech heard", problem: true },
-    ]);
-    expect(details(row("b", ""), null).map((detail) => detail.label)).toEqual([
-      "Speech model",
-      "Cleanup",
-      "Time taken",
-    ]);
+  it("says its audio was deleted, its words kept", () => {
+    const entry = row("a", "", { hasAudio: false, noAudio: "Audio deleted after 30 days", speechModel: { name: "Nemotron", device: null } });
+    expect(made(entry)).toBe("Heard by Nemotron. Audio deleted after 30 days.");
+    expect(entry.text).toBe("Send the deck today.");
   });
 });
 
-describe("a dictation whose audio was deleted", () => {
-  it("says so in its details, its words kept", () => {
-    const entry = row("a", "", { hasAudio: false, noAudio: "Audio deleted after 30 days" });
-    expect(details(entry, null).at(-1)).toEqual({ label: "Audio", value: "Audio deleted after 30 days", unknown: true });
-    expect(entry.text).toBe("Send the deck today.");
+describe("the line that opens on what cleanup did", () => {
+  const changes: DictationDetail["changes"] = [
+    { kind: "deleted", text: "um" },
+    { kind: "equal", text: "Send the deck" },
+    { kind: "deleted", text: "tomorrow no" },
+    { kind: "inserted", text: "today." },
+  ];
+  const whole = (entry: HistoryEntry, runs = changes): DictationDetail => ({ entry, changes: runs, heard: "", cleaned: "", corrected: null, recording: null });
+
+  it("counts words taken out and put in side by side as one", () => {
+    expect(fixes(changes)).toBe(2);
+    expect(fixes([{ kind: "equal", text: "Send" }])).toBe(0);
+  });
+
+  it("says how many things were fixed, or that nothing was", () => {
+    const entry = row("a", "", { cleanupChanged: true });
+    expect(foldLine(entry, whole(entry))).toBe("Cleanup fixed 2 things");
+    expect(foldLine(entry, whole(entry, changes.slice(0, 2)))).toBe("Cleanup fixed 1 thing");
+    expect(foldLine(entry, null)).toBe("What cleanup fixed");
+    expect(foldLine(row("a", ""), null)).toBe("Cleanup changed nothing");
+  });
+
+  it("never says cleanup fixed what was not used, or what it never saw", () => {
+    const raw = row("a", "", { cleanupChanged: true, finalTextIsRaw: true });
+    expect(foldLine(raw, whole(raw))).toBe("What cleanup suggested, not used");
+    const failed = row("a", "", { failure: "No speech heard" });
+    expect(foldLine(failed, whole(failed, []))).toBe("How it was heard");
   });
 });
 

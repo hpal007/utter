@@ -6,6 +6,7 @@
  */
 import type { Note_Serialize as Note, Speaker, Task_Serialize as Task, WriteUp_Serialize as WriteUp } from "../bindings";
 import { el, icon, type Child } from "./el";
+import { setTip, tip, tipMore } from "./tip";
 import {
   clockAt,
   dayShort,
@@ -136,7 +137,7 @@ function heading(writeup: WriteUp, parts: WriteupParts): HTMLElement {
   const title = orUntitled(writeup.title);
   const { when, doing, problems, aside } = headLines(writeup);
   // Delete is kept in a ⋯ menu, off the row of buttons, so it does not look like Play.
-  const more = el("button", { type: "button", class: "head-button head-more", "aria-label": "More", title: "More", "aria-haspopup": "menu" }, icon([MORE]));
+  const more = el("button", { type: "button", class: "head-button head-more", "aria-label": "More", ...tip("More"), "aria-haspopup": "menu" }, icon([MORE]));
   more.addEventListener("click", (event) => parts.more(event, more));
   const copy = el("button", { type: "button", class: "day-button" }, icon([COPY]), "Copy summary");
   copy.addEventListener("click", parts.copySummary);
@@ -149,7 +150,7 @@ function heading(writeup: WriteUp, parts: WriteupParts): HTMLElement {
       el(
         "h2",
         { class: "day-title" },
-        el("span", { class: "live-title", title }, title),
+        el("span", { class: "live-title", ...tip(title) }, title),
         " ",
         writeup.duration_seconds ? el("span", { class: "day-second live-clock" }, lengthSaid(writeup.duration_seconds)) : null,
       ),
@@ -168,7 +169,7 @@ function again(writeup: WriteUp, parts: WriteupParts): Child {
   const why = transcribeAgain(writeup);
   if (why === null) return null;
   const made = el("button", { type: "button", class: "head-button", disabled: !!why }, "Transcribe again");
-  if (why) made.title = why;
+  if (why) setTip(made, why);
   made.addEventListener("click", parts.again);
   return made;
 }
@@ -285,11 +286,11 @@ function transcript(writeup: WriteUp, parts: WriteupParts): HTMLElement {
       const speaker = writeup.speakers.find((found) => found.label === line.label);
       const name = speaker?.name ?? (line.label === YOU ? "You" : `Speaker ${line.label}`);
       const same = said[i - 1]?.label === line.label;
-      const who = el("button", { type: "button", class: "who", title: name, disabled: !speaker || line.label === YOU || !nameable(writeup) }, name);
+      const who = el("button", { type: "button", class: "who", ...tip(name), disabled: !speaker || line.label === YOU || !nameable(writeup) }, name);
       if (speaker) who.addEventListener("click", () => parts.name(speaker));
       const clock = turnTime(line.at);
       const time = parts.playable
-        ? el("button", { type: "button", class: "at play-from", title: `Play from ${clock}`, "aria-label": `Play from ${clock}` }, clock)
+        ? el("button", { type: "button", class: "at play-from", ...tip(`Play from ${clock}`), "aria-label": `Play from ${clock}` }, clock)
         : el("span", { class: "at" }, clock);
       if (parts.playable) time.addEventListener("click", () => parts.playFrom(line.at));
       return el("div", { class: same ? "live-turn same" : "live-turn", "data-at": String(line.at) }, same ? el("span", { class: "who" }) : who, el("p", {}, line.text), time);
@@ -307,7 +308,7 @@ function details(writeup: WriteUp, parts: WriteupParts): HTMLElement {
     const open = !you && nameable(writeup);
     const chip = el(
       "button",
-      { type: "button", class: `chip-speaker ${colourOf(speaker.label)}`, disabled: !open, title: you ? "You" : open ? "Name them" : "Named once it is written up" },
+      { type: "button", class: `chip-speaker ${colourOf(speaker.label)}`, disabled: !open, ...tipMore(you ? "You" : open ? "Name them" : "Named once it is written up") },
       el("i", { "aria-hidden": "true" }),
       `${speaker.name} ${percent}%`,
       // An unnamed speaker says it can be named, not only on hover.
@@ -345,7 +346,7 @@ function details(writeup: WriteUp, parts: WriteupParts): HTMLElement {
 function notes(written: Note[], { filled, swapNotes }: WriteupParts): HTMLElement {
   const swap = el(
     "button",
-    { type: "button", class: "writeup-swap", title: filled ? "Show the notes as you wrote them" : "Show short notes written out in full, from what was said" },
+    { type: "button", class: "writeup-swap", ...tipMore(filled ? "Show the notes as you wrote them" : "Show short notes written out in full, from what was said") },
     filled ? "As written" : "In full",
   );
   swap.addEventListener("click", swapNotes);

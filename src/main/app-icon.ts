@@ -6,6 +6,7 @@
  */
 import { commands } from "../bindings";
 import { el, icon } from "./el";
+import { tip } from "./tip";
 import "./app-icon.css";
 
 /** A pencil: a meeting started by hand, in no app. */
@@ -41,7 +42,7 @@ export function appMark(name: string, id?: string | null, named = false): HTMLEl
   const mark = el("span", { class: "app-mark" });
   const draw = (url: string | null) => {
     if (url === null) return mark.replaceChildren(name);
-    const image = el("img", { class: "app-icon", src: url, alt: named ? "" : name, title: name });
+    const image = el("img", { class: "app-icon", src: url, alt: named ? "" : name, ...(named ? {} : tip(name)) });
     mark.replaceChildren(image, named ? name : "");
   };
   if (known.has(asked)) draw(known.get(asked) ?? null);
@@ -58,8 +59,5 @@ export function byHandMark(): HTMLElement {
   pencil.classList.add("app-icon", "by-hand");
   pencil.setAttribute("role", "img");
   pencil.setAttribute("aria-label", "By hand");
-  const tip = document.createElementNS("http://www.w3.org/2000/svg", "title");
-  tip.textContent = "By hand";
-  pencil.prepend(tip);
-  return el("span", { class: "app-mark" }, pencil);
+  return el("span", { class: "app-mark", ...tip("By hand") }, pencil);
 }

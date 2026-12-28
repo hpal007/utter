@@ -157,7 +157,9 @@ const ALLOWED: &[(&str, Allowed)] = &[
             "{ x = 500, y = 960 }: where the overlay floats, in thousandths of the screen across and down; set by dragging it; empty for the bottom middle",
         ),
     ),
+    ("resting_pill", Allowed::switch()),
     ("ask_to_record_calls", Allowed::switch()),
+    ("check_for_updates", Allowed::switch()),
     ("meeting_model", MODEL),
     (
         "meeting_words_model",

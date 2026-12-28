@@ -122,6 +122,14 @@ Uninstall it from Settings ▸ Apps. Your settings, History and models stay in
 `%APPDATA%\com.harishchandrapal.utterx` and
 `%LOCALAPPDATA%\com.harishchandrapal.utterx`, to delete by hand.
 
+## New versions
+
+Utter asks GitHub once a day whether a newer release is out, and says so in its
+menu and in Settings ▸ General with a link to the download. It installs nothing
+itself. GitHub sees your IP address, as with any visit; nothing you say or write
+is sent. Turn it off in Settings ▸ General, or with
+`utter config set check_for_updates off`.
+
 ## Build on macOS
 
 Needs an Apple silicon Mac with [Homebrew](https://brew.sh), Node 22.12+,
@@ -248,8 +256,9 @@ Optional:
   `claude-opus-5-5` unless `cloud_model` names another), `openrouter` and
   `custom`; `utter config set meeting_summary cloud` writes meeting summaries
   at the same provider.
-- The overlay shows only while something goes on. It sits at the bottom
-  middle; drag it anywhere and it stays where you drop it. Settings puts it back.
+- The overlay rests as a small row of tiny U's at the bottom middle; Settings can
+  hide it until you dictate. Drag it anywhere and it stays where you drop it.
+  Settings puts it back.
 - Meetings: `meeting_model` picks their speech model; start recording from
   the overlay's offer, the menu bar, the window's Meetings tab or
   `utter meeting start`. Meetings follows the call live and shows the write-up

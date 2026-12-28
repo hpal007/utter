@@ -1,5 +1,5 @@
 /**
- * What the Dictation page makes of Utter's answers: the rows by day, a dictation's details, which
+ * What the Dictation page makes of Utter's answers: the rows by day, how a dictation was made, which
  * row stays selected as new ones come in. No DOM, so it is tested.
  */
 import type { DictationDetail_Serialize as DictationDetail, HistoryEntry_Serialize as HistoryEntry, ModelUsed_Serialize as ModelUsed } from "../bindings";
@@ -78,34 +78,36 @@ export function shortModel(name: string): string {
   return inner !== null && !inner.includes("(") ? inner : rest;
 }
 
-/** A model as Details shows it: `Nemotron · on this Mac`, the cleanup models' common start and
- * their `(local)` left out, since where it ran is said after it. */
-export function modelShown(model: ModelUsed | null): string {
-  if (!model) return "";
-  const name = shortModel(model.name).replace(/ \(local\)$/, "");
-  return model.device ? `${name} · on ${model.device}` : name;
+/** A model as the page names it: the cleanup models' common start and their `(local)` left out. */
+function named(model: ModelUsed | null): string {
+  return model ? shortModel(model.name).replace(/ \(local\)$/, "") : "";
 }
 
-/** One line of a dictation's Details; `unknown` shows it greyed, as one not kept. */
-export interface Detail {
-  label: string;
-  value: string;
-  unknown?: boolean;
-  problem?: boolean;
+/** How many things cleanup fixed: words taken out or put in side by side are one. */
+export function fixes(changes: DictationDetail["changes"]): number {
+  return changes.filter((run, i) => run.kind !== "equal" && (i === 0 || changes[i - 1].kind === "equal")).length;
 }
 
-/** A dictation's Details: the speech and cleanup models, how long it took, then a correction by
- * hand and why it failed when there is one. */
-export function details(entry: HistoryEntry, shown: DictationDetail | null): Detail[] {
-  const found: Detail[] = [
-    { label: "Speech model", value: modelShown(entry.speechModel) || "–" },
-    { label: "Cleanup", value: modelShown(entry.cleanupModel) || "None" },
-    { label: "Time taken", value: seconds(entry.totalMs) || "–" },
-  ];
-  if (shown?.corrected) found.push({ label: "Corrected", value: shown.corrected });
-  if (entry.failure) found.push({ label: "Failed", value: entry.failure, problem: true });
-  if (entry.noAudio) found.push({ label: "Audio", value: entry.noAudio, unknown: true });
-  return found;
+/** The line under a dictation's words, which opens on what cleanup did; `shown` once it is read. */
+export function foldLine(entry: HistoryEntry, shown: DictationDetail | null): string {
+  // It failed before cleanup: only how it was heard is left to say.
+  if (entry.failure && shown?.changes.length === 0) return "How it was heard";
+  if (!entry.cleanupChanged) return "Cleanup changed nothing";
+  if (entry.finalTextIsRaw) return "What cleanup suggested, not used";
+  if (!shown) return "What cleanup fixed";
+  const count = fixes(shown.changes);
+  return `Cleanup fixed ${count} ${count === 1 ? "thing" : "things"}`;
+}
+
+/** How a dictation was made, in a sentence: "Heard by Nemotron, cleaned by Gemma, in 0.6 s."
+ * What is not known is left out; that its audio was deleted is said after it. */
+export function made(entry: HistoryEntry): string {
+  const heard = named(entry.speechModel);
+  const cleaned = named(entry.cleanupModel);
+  const took = seconds(entry.totalMs);
+  const parts = [heard && `heard by ${heard}`, cleaned && `cleaned by ${cleaned}`, took && (heard || cleaned ? `in ${took}` : `done in ${took}`)].filter(Boolean).join(", ");
+  const sentence = parts && `${parts[0].toUpperCase()}${parts.slice(1)}.`;
+  return [sentence, entry.noAudio && `${entry.noAudio}.`].filter(Boolean).join(" ");
 }
 
 /**

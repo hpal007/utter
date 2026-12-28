@@ -20,15 +20,17 @@ use utter_core::meetings::{MeetingRecord, Source, Status, format_timestamp, meet
 use utter_engines::aec::{AecError, EchoCanceller};
 use utter_engines::diarizer;
 use utter_engines::vad;
+use utter_platform::audio::AudioError;
 use utter_platform::meeting::{
     EchoCancel, EchoStats, MeetingRecorder, MicHolds, MicLevel, RecorderOptions, RecordingSummary,
 };
+use utter_platform::permissions::{self, Permission, PermissionKind};
 
 use crate::calls::Calls;
 use crate::control::DownloadFailed;
 use crate::meeting_live::{self, Hub, LiveRecordData};
 use crate::settings::{SettingsExt, SettingsStore};
-use utter_common::protocol::LiveEvent;
+use utter_common::protocol::{Fix, LiveEvent};
 
 /// File in the meetings folder holding notes written before a call, with the calendar event
 /// they were written for, until a meeting records.
@@ -799,15 +801,16 @@ impl Meetings {
         &self,
         app_name: Option<String>,
         title: Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Refused> {
         let mut active = lock(&self.active);
         if active.is_some() {
-            return Err("A meeting is already recording.".into());
+            return Err(Refused::plain("A meeting is already recording."));
         }
         if self.stopping.load(Ordering::SeqCst) {
-            return Err("The last meeting is still stopping. Try again in a moment.".into());
+            return Err(Refused::for_now("The last meeting is still stopping."));
         }
-        std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
+        std::fs::create_dir_all(&self.dir)
+            .map_err(|error| Refused::for_now(format!("Its folder could not be made: {error}.")))?;
         let now = crate::history::now_ms() / 1000;
         let stamp = meeting_stamp(now, &crate::new_uuid()[..4]);
         let mut record = MeetingRecord::new_call(stamp.clone(), now);
@@ -856,7 +859,10 @@ impl Meetings {
             microphone: settings.microphone(),
             mic_holds: Some(Arc::clone(&self.mic_holds)),
         })
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| {
+            tracing::error!(%error, "the meeting did not start");
+            Refused::from(error)
+        })?;
         // The calendar event it is recorded in, read once the recording runs: the invitees, to
         // name its speakers, and its title for a meeting with no name of its own.
         if let Some(event) =
@@ -1428,15 +1434,66 @@ fn call_name(app: &AppHandle) -> Option<String> {
     app.state::<Arc<Calls>>().current().map(|call| call.name)
 }
 
+/// Why a meeting did not start, in a sentence, and what sees to it where one button does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    pub why: String,
+    pub fix: Option<Fix>,
+}
+
+impl Refused {
+    /// Nothing to press: `why` is all there is to say.
+    fn plain(why: &str) -> Self {
+        Self {
+            why: why.to_owned(),
+            fix: None,
+        }
+    }
+
+    /// Asking again may do: the way is clear by then, or what was missing is back.
+    fn for_now(why: impl Into<String>) -> Self {
+        Self {
+            why: why.into(),
+            fix: Some(Fix::TryAgain),
+        }
+    }
+
+    fn microphone_off() -> Self {
+        Self {
+            why: "Microphone access is off.".into(),
+            fix: Some(Fix::AllowMicrophone),
+        }
+    }
+}
+
+impl From<AudioError> for Refused {
+    fn from(error: AudioError) -> Self {
+        match error {
+            AudioError::PermissionDenied => Self::microphone_off(),
+            AudioError::NoDevice | AudioError::DeviceNotFound(_) => {
+                Self::for_now("No microphone is connected.")
+            }
+            AudioError::Stream(_) | AudioError::SystemAudio(_) => {
+                Self::for_now("The microphone did not start.")
+            }
+        }
+    }
+}
+
 /// Starts recording a meeting (the microphone and this computer's sound), named `title` when
 /// one is given. Every start goes through here, so one made during a call stops when the call
-/// ends. Blocking.
-pub fn start(app: &AppHandle, title: Option<String>) -> Result<MeetingStatus, String> {
+/// ends. With the microphone turned off for Utter it does not start: macOS would record your side
+/// as silence and say nothing. Blocking.
+pub fn start(app: &AppHandle, title: Option<String>) -> Result<MeetingStatus, Refused> {
+    if permissions::status(PermissionKind::Microphone) == Permission::Denied {
+        return Err(Refused::microphone_off());
+    }
     let calls = app.state::<Arc<Calls>>();
     let call = calls.current();
     let name = call.as_ref().map(|call| call.name.clone());
     app.state::<Arc<Meetings>>().start(name, title)?;
     calls.recording_started(call.as_ref());
+    crate::overlay::withdraw_refusal(app);
     Ok(status(app))
 }
 
@@ -1545,6 +1602,27 @@ fn meeting_row(value: &serde_json::Value) -> Option<MeetingRow> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each reason a microphone does not open is said plainly, with the button that sees to it.
+    #[test]
+    fn a_refusal_names_its_reason_and_its_fix() {
+        let refused = Refused::from(AudioError::PermissionDenied);
+        assert_eq!(refused, Refused::microphone_off());
+        assert_eq!(refused.fix, Some(Fix::AllowMicrophone));
+        for (error, why) in [
+            (AudioError::NoDevice, "No microphone is connected."),
+            (
+                AudioError::DeviceNotFound("x".into()),
+                "No microphone is connected.",
+            ),
+            (
+                AudioError::Stream("x".into()),
+                "The microphone did not start.",
+            ),
+        ] {
+            assert_eq!(Refused::from(error), Refused::for_now(why));
+        }
+    }
 
     /// The row's line under the title is the summary's gist, and nothing without one: never
     /// the first point.

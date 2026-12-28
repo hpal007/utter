@@ -1,54 +1,36 @@
 /**
- * The overlay's sizes, in points: the panel in every state. The webview draws the panel at these
- * sizes and tells Rust, which tests the pointer against it and keeps the window on screen.
- * The window keeps one fixed size; the panel morphs between sizes inside it.
+ * The overlay's sizes, in points: the panel in every state, and where its U's sit in it. The
+ * webview draws the panel at these sizes and tells Rust, which tests the pointer against it and
+ * keeps the window on screen. The window keeps one fixed size; the panel morphs inside it.
  */
 
 /** The panel's distance from the overlay window's edges it sits against: the shadow's margin,
- * room for the shadow's 26 pt below the panel. It puts the panel 20 pt from the screen's usable
- * edge (the window reaches 8 pt past that edge). */
+ * room for the shadow's 26 pt below the panel. It puts the panel 14 pt from the screen's usable
+ * edge (the window reaches 14 pt past that edge). `Overlay.css` has it as `--margin`. */
 export const MARGIN = 28;
 
-/** A one-line panel's height: a sand paper pill, 30 pt tall. */
+/** A one-line panel's height: a pill, 30 pt tall. */
 export const ROW = 30;
 /** A one-line panel's corner radius: half its height, so its ends are round. */
 export const RADIUS = ROW / 2;
 /** The corner radius of a panel taller than a line: a notice whose words wrap. */
 export const CARD_RADIUS = 14;
-/** The recording's line: two rows of fine square lights, one light's side and the gap between,
- * and how tall it is drawn. */
-export const FINE_LIGHT = 1.5;
-export const FINE_GAP = 0.5;
-export const LINE_ROWS = 2;
-export const LINE_HEIGHT = LINE_ROWS * (FINE_LIGHT + FINE_GAP) - FINE_GAP;
-/** How wide a line of `columns` fine lights is. */
-export function lightsWidth(columns: number): number {
-  return columns * (FINE_LIGHT + FINE_GAP) - FINE_GAP;
-}
-/** The voice's line while a key is held, 26 lights, lit from the middle out as loud as the voice
- * is; and a hands-free recording's, 16 lights, lit from the left as the limit is used. */
-export const VOICE_COLUMNS = 26;
-export const FILL_COLUMNS = 16;
-/** A recording meeting's line, 11 lights: you on the top row, the call on the bottom. */
-export const MEETING_COLUMNS = 11;
-/** The recording meeting's breathing dot. */
-export const MEETING_DOT = 7;
-/** The meeting pill's padding after its clock. */
-const MEETING_END = 12;
-/** A round button: ✕, ✓ or record. */
+/** A round button: ✕ or ✓. */
 export const BUTTON = 24;
 /** The gap between the pill's parts. */
 const GAP = 6;
-/** A pill's padding at an end with words or lights. */
-const PILL_PAD = 10;
+/** A pill's padding at an end with U's. */
+const PILL_PAD = 10.5;
 /** A pill's padding at an end with a round button, so the button sits concentric. */
 const BUTTON_PAD = (ROW - BUTTON) / 2;
-/** The time left beside a held recording's line in its last 30 s, "29s left"; standing, the
- * seconds alone under it, one 12 pt line. */
-export const COUNTDOWN_SLOT = 50;
-const STANDING_COUNTDOWN = 12;
-/** A line of a standing meeting's clock: minutes over seconds, the hours above past an hour. */
-export const CLOCK_LINE = 14;
+/** The meeting pill's padding before its U's, the gap after them and the padding after its
+ * clock. */
+const MEETING_PAD = 11;
+const MEETING_GAP = 8;
+const MEETING_END = 12;
+/** The pill at rest: how long and how thick. */
+const REST_LENGTH = 48;
+const REST_THICKNESS = 14;
 /** The widest panel, a notice. */
 export const MAX_WIDTH = 360;
 /** The tallest panel: the overlay window holds 114 pt and its shadow's margins. */
@@ -62,21 +44,62 @@ const NOTICE_END = 14;
 const NOTICE_ROOM = 2 * NOTICE_END;
 /** The most of a notice's words the panel shows; past it the end dissolves. */
 export const NOTICE_TEXT_MAX = MAX_HEIGHT - 2 * NOTICE_PAD;
-/** The room the two round buttons take, one at each end: each end's padding, the button and the
- * gap beside it. */
-const ENDS_ROOM = 2 * (BUTTON_PAD + BUTTON + GAP);
+/** The room a round button takes at an end: the end's padding, the button and the gap beside it. */
+const END_ROOM = BUTTON_PAD + BUTTON + GAP;
 
 export type Size = { width: number; height: number; radius: number };
 
+/** The line of tiny U's, every second one upside down: the same thirteen in every state, of which
+ * the middle ones show. */
+export const LETTERS = 13;
+/** From one U to the next, a U's width and height between the middles of its strokes, and how
+ * thick those are: each U is 3 by 4 pt and 1 pt from the next, so on a screen of one pixel a point
+ * every stroke fills whole pixels and none blurs. */
+export const PITCH = 4;
+export const LETTER_WIDTH = 2;
+export const LETTER_HEIGHT = 3;
+export const STROKE = 1;
+/** The U's in a screen's own pixels, `scale` of them to a point: whole ones each, so their strokes
+ * stay sharp at 125 and 150 %, which Windows laptops use, as at 100 and 200 %. A stroke between two
+ * widths takes the thinner: the thicker one fills the gaps. */
+export function letterPixels(scale: number) {
+  const pixels = (points: number) => Math.max(1, Math.round(points * scale));
+  return {
+    pitch: pixels(PITCH),
+    width: pixels(LETTER_WIDTH),
+    height: pixels(LETTER_HEIGHT),
+    stroke: Math.max(1, Math.floor(STROKE * scale)),
+  };
+}
+
+/** `points` in whole pixels, odd or even as `room` is, so what is centred in `room` pixels starts
+ * on a whole one. */
+export function centredPixels(points: number, scale: number, room: number): number {
+  const odd = Math.round(room) % 2;
+  return 2 * Math.round((points * scale - odd) / 2) + odd;
+}
+
 /**
- * The panel while recording. Held: the voice's line alone, and in the last 30 s the time left
- * beside it. Hands-free: ✕ at the left end, the filling line, then the seconds in the round yes
- * button at the right end, which never changes size.
+ * How the U's are drawn in a state: `at`, their middle's distance from the panel's middle along
+ * the pill; how many show, counted from the middle; and how strongly.
  */
-export function listening(countdown = false, handsFree = false, standing = false): Size {
-  if (handsFree) return pill(ENDS_ROOM + lightsWidth(FILL_COLUMNS), standing);
-  const left = standing ? STANDING_COUNTDOWN : COUNTDOWN_SLOT;
-  return pill(VOICE_LENGTH + (countdown ? GAP + left : 0), standing);
+export type Letters = { at: number; count: number; alpha: number };
+
+const VOICE = LETTERS;
+const MEETING = 7;
+const REST = 9;
+
+/** How long a line of `count` U's is. */
+export function lettersLength(count: number): number {
+  return (count - 1) * PITCH + LETTER_WIDTH + STROKE;
+}
+
+/** A panel and its U's. */
+export type Drawn = { size: Size; letters: Letters };
+
+/** A panel of words alone: the U's draw in to its middle and fade. */
+function words(size: Size): Drawn {
+  return { size, letters: { at: 0, count: 5, alpha: 0 } };
 }
 
 /** A pill `length` long, lying flat or `standing` up. */
@@ -87,30 +110,54 @@ function pill(length: number, standing: boolean): Size {
     : { width: long, height: ROW, radius: RADIUS };
 }
 
-/** The voice's pill: its line between the ends' padding, 72 pt. */
-const VOICE_LENGTH = 2 * PILL_PAD + lightsWidth(VOICE_COLUMNS);
-
-/** The recording meeting's pill: the dot, the two voices' line and the clock, 98 pt with "12:04"
- * lying flat (`clockWidth` wide); standing, the clock's `clockLines` stacked under the line, never
- * shorter than it lies. */
-export function meeting(clockWidth: number, standing = false, clockLines = 2): Size {
-  const parts = PILL_PAD + MEETING_DOT + GAP + lightsWidth(MEETING_COLUMNS) + GAP;
-  const flat = parts + clockWidth + MEETING_END;
-  if (!standing) return pill(flat, false);
-  return pill(Math.max(parts + clockLines * CLOCK_LINE + PILL_PAD, MEETING_FLAT), true);
+/** A pill of `count` U's, `before` from its start, and `after` more to its end. */
+function lettered(count: number, before: number, after: number, standing: boolean): Drawn {
+  const length = lettersLength(count);
+  // Even, so the panel, centred in its window, starts on a whole point.
+  const total = 2 * Math.ceil((before + length + after) / 2);
+  return {
+    size: pill(total, standing),
+    letters: { count, at: before + length / 2 - total / 2, alpha: 1 },
+  };
 }
 
-/** The meeting's pill lying flat with "12:04". */
-const MEETING_FLAT = 98;
+/** Nothing going on: a small pill of nine U's in a flat line. */
+export function resting(standing = false): Drawn {
+  return {
+    size: standing
+      ? { width: REST_THICKNESS, height: REST_LENGTH, radius: REST_THICKNESS / 2 }
+      : { width: REST_LENGTH, height: REST_THICKNESS, radius: REST_THICKNESS / 2 },
+    letters: { at: 0, count: REST, alpha: 0.75 },
+  };
+}
+
+/** The resting pill under the pointer: the key that dictates, in words `textWidth` wide. */
+export function hint(textWidth: number): Drawn {
+  return words(pill(Math.min(MAX_WIDTH, Math.ceil(textWidth) + NOTICE_ROOM), false));
+}
+
+/** The panel while recording: the voice's U's; hands-free, between ✕ at the left end and ✓ at the
+ * right. */
+export function listening(handsFree = false, standing = false): Drawn {
+  const end = handsFree ? END_ROOM : PILL_PAD;
+  return lettered(VOICE, end, end, standing);
+}
+
+/** The recording meeting's pill: the voices' U's and the clock, `clockWidth` wide; standing, the
+ * U's alone. */
+export function meeting(clockWidth: number, standing = false): Drawn {
+  const after = standing ? MEETING_PAD : MEETING_GAP + clockWidth + MEETING_END;
+  return lettered(MEETING, MEETING_PAD, after, standing);
+}
 
 /**
- * The panel while the dictation finishes: the voice's pill with a light sweeping along its line,
- * no word; lying flat, the note after it ("Taking longer than usual", `noteWidth` wide) when
- * there is one, up to 360.
+ * The panel while the dictation finishes: the voice's pill with a ripple running along its U's, no
+ * word; lying flat, the note after them ("Taking longer than usual", `noteWidth` wide) when there
+ * is one.
  */
-export function transcribing(noteWidth: number | null = null, standing = false): Size {
-  if (standing || noteWidth === null) return pill(VOICE_LENGTH, standing);
-  return pill(Math.min(MAX_WIDTH, VOICE_LENGTH + GAP + Math.ceil(noteWidth)), false);
+export function transcribing(noteWidth: number | null = null, standing = false): Drawn {
+  const note = standing || noteWidth === null ? 0 : GAP + Math.ceil(noteWidth);
+  return lettered(VOICE, PILL_PAD, note + PILL_PAD, standing);
 }
 
 /** A notice's width for its widest line, `textWidth`: up to the widest panel, past which its
@@ -129,19 +176,40 @@ export function noticeTextWidth(width: number): number {
  * them, `textWidth`; as tall as they come to, `textHeight`, up to the tallest panel. The headline
  * alone is a one-line pill.
  */
-export function notice(textWidth: number, textHeight: number): Size {
+export function notice(textWidth: number, textHeight: number): Drawn {
   const shown = Math.min(Math.max(textHeight, NOTICE_LINE), NOTICE_TEXT_MAX);
   const height = shown + 2 * NOTICE_PAD;
-  return {
+  return words({
     width: noticeWidth(textWidth),
     height,
     radius: height > ROW ? CARD_RADIUS : RADIUS,
-  };
+  });
+}
+
+/** A refusal's padding at its two ends, and the gap between its parts. */
+const REFUSAL_PAD = 11;
+const REFUSAL_GAP = 12;
+/** A refusal's button, its words `words` wide. */
+export function fixWidth(words: number): number {
+  return Math.ceil(words) + 2 * 12;
+}
+
+/** How wide a refusal's words are laid out beside a button `button` wide: as wide as the widest of
+ * them, `textWidth`, up to the widest panel, past which they wrap. */
+export function refusalTextWidth(textWidth: number, button: number): number {
+  return Math.min(MAX_WIDTH - 2 * (REFUSAL_PAD + REFUSAL_GAP) - BUTTON - button, Math.ceil(textWidth));
+}
+
+/** A meeting's refusal: ✕, its words, laid out `textWidth` wide and come to `textHeight` tall, and
+ * a button `button` wide. */
+export function refusal(textWidth: number, textHeight: number, button: number): Drawn {
+  const width = 2 * (REFUSAL_PAD + REFUSAL_GAP) + BUTTON + refusalTextWidth(textWidth, button) + button;
+  const height = Math.min(Math.max(textHeight, NOTICE_LINE), NOTICE_TEXT_MAX) + 2 * NOTICE_PAD;
+  return words({ width, height, radius: height > ROW ? CARD_RADIUS : RADIUS });
 }
 
 /** A question, a call's offer or a stopped meeting's: ✕ at the left end, words `textWidth`
- * wide, and the dark yes at the right end. */
-export function question(textWidth: number): Size {
-  const width = Math.min(MAX_WIDTH, Math.ceil(textWidth) + ENDS_ROOM);
-  return { width, height: ROW, radius: RADIUS };
+ * wide, and ✓ at the right end. */
+export function question(textWidth: number): Drawn {
+  return words(pill(Math.min(MAX_WIDTH, Math.ceil(textWidth) + 2 * END_ROOM), false));
 }

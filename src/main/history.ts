@@ -1,8 +1,8 @@
 /**
  * The Dictation page: at its top the words dictated today and this week with two papers
  * (`history-top.ts`), then the newest dictations by day, searched as you type, and the one
- * selected beside them: when and where, Play, Copy and Clean again, its words, and under a line
- * what cleanup fixed and the words as heard, beside its details. Clean Again runs cleanup and the
+ * selected beside them: when and where, Play, Copy and Clean again, its words once, and a line
+ * that opens on what cleanup fixed and how it was made. Clean Again runs cleanup and the
  * dictionary again over the words as heard. It asks again every two seconds while shown, so new
  * dictations come in at the top.
  */
@@ -15,18 +15,21 @@ import type {
   Recording_Serialize as Recording,
 } from "../bindings";
 import { ask } from "./ask";
+import { WAIT_MS } from "./controls";
 import {
   byDay,
   days,
-  details,
   flat,
+  foldLine,
   keepSelected,
+  made,
   same,
   spoken,
   when,
   dayName,
 } from "./dictations";
 import { el, fill, icon, keepFocus, type Child } from "./el";
+import { setTip, tip } from "./tip";
 import { dictationTop } from "./history-stats";
 import { historyTop } from "./history-top";
 import { holdKeyName } from "./key-label";
@@ -58,11 +61,12 @@ function rowId(id: string): string {
   return `dictation-${id}`;
 }
 
-/** Icons: search, play and stop (filled), copy, clean again. */
+/** Icons: search, play and stop (filled), copy, the fold's chevron, clean again. */
 const SEARCH = "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4";
 const PLAY = "M7 4.5v15l12.5-7.5z";
 const STOP = "M6.5 6.5h11v11h-11z";
 const COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
+const FOLD = "M9 6l6 6-6 6";
 const AGAIN = "M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4";
 
 /** An icon drawn filled. */
@@ -105,6 +109,8 @@ export class HistoryPage implements Page {
   private readonly top = el("section", { class: "day", "aria-label": "Your dictation" });
   private insights: InsightsInfo | null = null;
   private typingTimer = 0;
+  /** Draws the wait for a dictation slow to open. */
+  private waitTimer = 0;
   private asking = false;
   /** The rows Clean Again was asked for and has not answered. */
   private readonly cleaning = new Set<string>();
@@ -122,6 +128,8 @@ export class HistoryPage implements Page {
   private readonly detail = el("section", { class: "pane detail" });
   /** Why the selected dictation could not be read whole, by its id. */
   private showFailed: { id: string; why: string } | null = null;
+  /** Whether what cleanup did is open: it stays so from one dictation to the next. */
+  private unfolded = false;
 
   constructor() {
     this.search.addEventListener("input", () => {
@@ -270,7 +278,7 @@ export class HistoryPage implements Page {
 
   private undoButton(): HTMLElement {
     const mod = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";
-    const button = el("button", { type: "button", class: "link-button", title: `Undo (${mod}Z)` }, "Undo");
+    const button = el("button", { type: "button", class: "link-button", ...tip("Undo", `${mod}Z`) }, "Undo");
     button.addEventListener("click", () => void this.undoCleanAgain());
     return button;
   }
@@ -338,6 +346,7 @@ export class HistoryPage implements Page {
   /** Asks for the selected dictation whole; `reset` drops what was shown of another first. */
   private async showSelected(reset = true) {
     const row = this.selected();
+    window.clearTimeout(this.waitTimer);
     if (!row) {
       this.whole = null;
       this.drawDetail();
@@ -345,11 +354,13 @@ export class HistoryPage implements Page {
     }
     if (reset && this.whole?.entry.id !== row.id) {
       this.whole = null;
-      this.drawDetail();
+      // The one before stays until the answer, unless it is slow to come.
+      this.waitTimer = window.setTimeout(() => this.drawDetail(), WAIT_MS);
     }
     const answer = await ask<DictationDetail>({ cmd: "history.show", args: { id: row.id } });
     // Another row was selected meanwhile.
     if (this.selected()?.id !== row.id) return;
+    window.clearTimeout(this.waitTimer);
     if (answer.ok) {
       this.whole = answer.data;
       this.showFailed = null;
@@ -499,9 +510,9 @@ export class HistoryPage implements Page {
   private rowFor(row: HistoryEntry, selected: boolean): HTMLElement {
     const playing = this.playing?.id === row.id;
     const mark: Child = playing
-      ? el("span", { class: "mark ok", title: "Playing" }, "▶")
+      ? el("span", { class: "mark ok", role: "img", "aria-label": "Playing", ...tip("Playing") }, "▶")
       : row.corrected
-        ? el("span", { class: "mark attention", title: "You corrected it" }, "✎")
+        ? el("span", { class: "mark attention", role: "img", "aria-label": "You corrected it", ...tip("You corrected it") }, "✎")
         : el("span", { class: "mark" });
     // Two lines: the words, then when and where, with a mark for playing or corrected.
     const made = el(
@@ -530,9 +541,6 @@ export class HistoryPage implements Page {
     const { date, time } = when(entry);
     const playing = this.playing?.id === row.id;
     const cleaning = this.cleaning.has(row.id) || entry.cleaning;
-    const unchanged = !entry.cleanupChanged && !entry.failure;
-    // A dictation that failed before cleanup has nothing cleanup fixed to show.
-    const nothingFixed = !!entry.failure && shown?.changes.length === 0;
     const failed = this.showFailed?.id === row.id ? this.showFailed.why : null;
     // When, the app by its icon and name, and how long was spoken.
     const length = spoken(entry);
@@ -556,51 +564,27 @@ export class HistoryPage implements Page {
           () => void this.cleanAgain(),
           cleaning || !entry.canCleanAgain,
           cleaning || entry.canCleanAgain ? "" : "Only a dictation with words heard can be cleaned again.",
+          cleaning ? "" : "Run cleanup on these words again",
         ),
       ),
       // At the window's foot, as on Meetings, so the buttons never move under the pointer.
       this.said ? el("p", { class: "said-line", role: "status" }, this.said, ...(this.undoable === row.id ? [" ", this.undoButton()] : [])) : null,
       el("p", { class: `words-shown typed${entry.text.length > LONG ? " long" : ""}` }, ...this.typed(entry)),
-      el(
-        "div",
-        { class: "said-under" },
-        el(
-          "div",
-          { class: "said-changes" },
-          // Cleanup that changed nothing has nothing to show: the words heard are the words above.
-          ...(unchanged
-            ? [el("p", { class: "unchanged" }, "Cleanup changed nothing.")]
-            : [
-                nothingFixed ? null : el("section", {}, el("h2", {}, "Cleanup fixed"), el("p", { class: "words-shown changes" }, ...this.changes(shown, failed))),
-                el("section", {}, el("h2", {}, "Heard as"), el("p", { class: "words-shown heard" }, ...this.heard(shown, failed))),
-              ]),
-        ),
-        el(
-          "section",
-          { class: "said-details" },
-          el("h2", {}, "Details"),
-          el(
-            "dl",
-            { class: "facts" },
-            ...details(entry, shown).flatMap((detail) => {
-              const tone = detail.unknown ? "unknown" : undefined;
-              return [
-                el("dt", { class: tone }, detail.label),
-                el("dd", { class: detail.problem ? "problem" : tone }, detail.value),
-              ];
-            }),
-          ),
-        ),
-      ),
+      // What went wrong or was corrected by hand is never folded away.
+      entry.text && entry.failure ? el("p", { class: "said-note problem" }, entry.failure) : null,
+      shown?.corrected ? el("p", { class: "said-note" }, "You corrected it to: ", el("span", { class: "words-shown" }, shown.corrected)) : null,
+      ...this.fold(entry, shown, failed),
     );
   }
 
-  /** An outlined button with its icon before its words; its key works but is not shown. */
-  private button(mark: SVGSVGElement, label: string, key: string, act: () => void, disabled = false, why = ""): HTMLButtonElement {
+  /** An outlined button with its icon before its words; its key works but is not shown. Its
+   * tooltip is `does` where the words alone do not say it. */
+  private button(mark: SVGSVGElement, label: string, key: string, act: () => void, disabled = false, why = "", does = ""): HTMLButtonElement {
     const made = el("button", { type: "button", class: "head-button", "aria-keyshortcuts": key }, mark, label);
     made.disabled = disabled;
-    // The reason it can't be pressed, else its key.
-    made.title = why || `${label} (${key.toUpperCase()})`;
+    // The reason it can't be pressed, else what it does and its key.
+    if (why) setTip(made, why);
+    else setTip(made, does || label, key.toUpperCase());
     made.addEventListener("click", act);
     return made;
   }
@@ -611,10 +595,31 @@ export class HistoryPage implements Page {
     return [entry.text];
   }
 
-  /** The words as heard, once `history.show` answers; why not, if it failed. */
-  private heard(shown: DictationDetail | null, failed: string | null): Child[] {
-    if (!shown) return [el("span", { class: failed ? "problem" : "dim" }, failed ?? "…")];
-    return [shown.heard || el("span", { class: "dim" }, "Nothing was heard.")];
+  /** The line that opens on what cleanup fixed and how the dictation was made, and those while
+   * it is open. */
+  private fold(entry: HistoryEntry, shown: DictationDetail | null, failed: string | null): Child[] {
+    const line = el(
+      "button",
+      { type: "button", class: "fold-line", "aria-expanded": this.unfolded ? "true" : "false" },
+      icon([FOLD]),
+      foldLine(entry, shown),
+    );
+    line.addEventListener("click", () => {
+      this.unfolded = !this.unfolded;
+      keepFocus(() => this.drawDetail());
+    });
+    if (!this.unfolded) return [line];
+    const how = made(entry);
+    return [
+      line,
+      el(
+        "div",
+        { class: "said-open" },
+        // Cleanup that changed nothing has nothing to show: the words heard are the words above.
+        entry.cleanupChanged || failed ? el("p", { class: "words-shown changes" }, ...this.changes(shown, failed)) : null,
+        how ? el("p", { class: "said-made" }, how) : null,
+      ),
+    ];
   }
 
   /** What cleanup fixed: words taken out struck through, words put in on green. */

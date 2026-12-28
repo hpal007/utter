@@ -14,6 +14,20 @@
   font: 400 var(--t-ui) / 1.3 var(--font-ui);
 }
 
+/* Opening, it grows out of where it was asked for (`placeMenu`); it closes at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .row-menu {
+    animation: menu-open 0.12s ease-out;
+  }
+}
+
+@keyframes menu-open {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
 .row-menu button.menu-row {
   display: flex;
   align-items: center;

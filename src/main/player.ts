@@ -10,6 +10,7 @@ import type { MeetingAudio_Serialize as MeetingAudio } from "../bindings";
 import { ask } from "./ask";
 import { segmented } from "./controls";
 import { el, fill } from "./el";
+import { setTip } from "./tip";
 import { nextSide, timestamp, type Side } from "./meetings";
 
 /** How far apart the far side may drift from your side before it is put back, in seconds. */
@@ -248,7 +249,7 @@ export class MeetingPlayer {
 
   private draw() {
     this.button.disabled = !this.halves;
-    this.button.title = this.halves ? "" : (this.problem ?? "Finding the recording…");
+    setTip(this.button, this.halves ? "" : (this.problem ?? "Finding the recording…"));
     if (!this.id || !this.started) return fill(this.root);
     const sides =
       this.mic && this.system

@@ -3,6 +3,9 @@
 //! OS-independent part, from the callback's copy to the chunks, is in `pipeline`.
 
 pub(crate) mod pipeline;
+mod ready;
+
+pub use ready::ReadyMic;
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -10,6 +13,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{DeviceId, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
@@ -247,30 +251,19 @@ pub struct MicCapture {
     standing_in: bool,
 }
 
-impl std::fmt::Debug for MicCapture {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MicCapture")
-            .field("device_name", &self.device_name)
-            .field("running", &self.stream.is_some())
-            .field("standing_in", &self.standing_in)
-            .finish_non_exhaustive()
-    }
+/// A microphone that is open and not listening yet.
+struct Opened {
+    stream: cpal::Stream,
+    worker: Worker,
+    shared: Arc<Shared>,
+    device_name: String,
+    chunks: Receiver<AudioChunk>,
 }
 
-impl MicCapture {
-    /// Opens `microphone` at its own format (or the built-in one if a chosen one is not
-    /// connected) and starts delivering 16 kHz mono chunks of about 20 ms on the returned
-    /// channel, from a worker thread (never from the audio callback).
-    pub fn start(
-        microphone: Microphone<'_>,
-    ) -> Result<(MicCapture, Receiver<AudioChunk>), AudioError> {
-        let ((mut capture, chunks), standing_in) = open_or_stand_in(microphone, Self::open)?;
-        capture.standing_in = standing_in;
-        Ok((capture, chunks))
-    }
-
-    /// [`start`](Self::start) for `microphone` alone, with no stand-in.
-    fn open(microphone: Microphone<'_>) -> Result<(MicCapture, Receiver<AudioChunk>), AudioError> {
+impl Opened {
+    /// Opens `microphone` alone, with no stand-in, at its own format.
+    fn open(microphone: Microphone<'_>) -> Result<Self, AudioError> {
+        let asked = Instant::now();
         let host = cpal::default_host();
         let (device, _) = open_device(&host, microphone)?;
         let name = device_name(&device).unwrap_or_else(|| match microphone {
@@ -315,17 +308,46 @@ impl MicCapture {
             tx,
             device: name.clone(),
         };
+        tracing::info!(
+            device = %name,
+            rate,
+            channels,
+            format = %format,
+            open_ms = asked.elapsed().as_millis() as u64,
+            "microphone open"
+        );
+        Ok(Self {
+            stream,
+            worker,
+            shared,
+            device_name: name,
+            chunks: rx,
+        })
+    }
+
+    /// Whether the device went before it was started.
+    fn is_lost(&mut self) -> bool {
+        while let Ok(error) = self.worker.errors.pop() {
+            if !matches!(error.kind(), ErrorKind::Xrun | ErrorKind::RealtimeDenied) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Starts listening.
+    fn start(self) -> Result<(MicCapture, Receiver<AudioChunk>), AudioError> {
+        let worker = self.worker;
         let handle = thread::Builder::new()
             .name("utter-mic".into())
             .spawn(move || worker.run())
             .map_err(|e| AudioError::Stream(format!("cannot start the audio thread: {e}")))?;
-
         // Built before `play()`, so a failed start still stops the stream and the worker.
         let capture = MicCapture {
-            stream: Some(stream),
+            stream: Some(self.stream),
             worker: Some(handle),
-            shared,
-            device_name: name,
+            shared: self.shared,
+            device_name: self.device_name,
             standing_in: false,
         };
         if let Some(stream) = &capture.stream {
@@ -333,14 +355,51 @@ impl MicCapture {
                 .play()
                 .map_err(|e| device_error(&e, &capture.device_name))?;
         }
-        tracing::info!(
-            device = %capture.device_name,
-            rate,
-            channels,
-            format = %format,
-            "microphone open"
-        );
-        Ok((capture, rx))
+        Ok((capture, self.chunks))
+    }
+}
+
+impl std::fmt::Debug for MicCapture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MicCapture")
+            .field("device_name", &self.device_name)
+            .field("running", &self.stream.is_some())
+            .field("standing_in", &self.standing_in)
+            .finish_non_exhaustive()
+    }
+}
+
+impl MicCapture {
+    /// Opens `microphone` at its own format (or the built-in one if a chosen one is not
+    /// connected) and starts delivering 16 kHz mono chunks of about 20 ms on the returned
+    /// channel, from a worker thread (never from the audio callback).
+    pub fn start(
+        microphone: Microphone<'_>,
+    ) -> Result<(MicCapture, Receiver<AudioChunk>), AudioError> {
+        let ((mut capture, chunks), standing_in) = open_or_stand_in(microphone, Self::open)?;
+        capture.standing_in = standing_in;
+        Ok((capture, chunks))
+    }
+
+    /// [`start`](Self::start) for `microphone` alone, with no stand-in.
+    fn open(microphone: Microphone<'_>) -> Result<(MicCapture, Receiver<AudioChunk>), AudioError> {
+        Opened::open(microphone)?.start()
+    }
+
+    /// Waits up to `limit` for the first sound; false when the capture failed first.
+    fn runs_within(&self, limit: Duration) -> bool {
+        let asked = Instant::now();
+        while asked.elapsed() < limit {
+            if self.shared.delivers.load(Ordering::Relaxed) {
+                return true;
+            }
+            let failure = self.shared.failure.lock();
+            if failure.unwrap_or_else(PoisonError::into_inner).is_some() {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        true
     }
 
     /// The name of the device actually opened.
@@ -467,6 +526,7 @@ where
         // Real-time: copy only (audio.md, "Real-time thread rules").
         move |data: &[T], _: &cpal::InputCallbackInfo| {
             pipeline::write_frames(data, &mut producer, &shared.dropped);
+            shared.delivers.store(true, Ordering::Relaxed);
         },
         // Moves the error to the worker; a full ring drops it here.
         move |e: cpal::Error| {
@@ -480,7 +540,6 @@ where
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
 
     #[test]
     fn the_built_in_microphone_is_used_unless_another_is_chosen() {

@@ -9,6 +9,8 @@ import type {
   Mic_Serialize as Mic,
   Model_Serialize as Model,
   ModelSuggestion,
+  NewVersion,
+  SettingChoices_Serialize as SettingChoices,
 } from "../bindings";
 import { shortModel } from "./dictations";
 
@@ -129,6 +131,11 @@ export function suggestionLine(suggested: ModelSuggestion): string {
   return `Suggested: ${suggested.label} (${suggested.why}).`;
 }
 
+/** The line under the updates switch once a newer version is out; `null` while none is. */
+export function updateLine(update: NewVersion | null): string | null {
+  return update?.available ? `Utter ${update.available} is available. You have ${update.version}.` : null;
+}
+
 /** How much of a download is done, from 0 to 1. */
 export function fraction(done: number | null, total: number | null): number {
   if (!done || !total || total <= 0) return 0;
@@ -141,6 +148,8 @@ export interface SettingRow {
   key: string;
   label: string;
   sub?: string;
+  /** Rarely changed: under Advanced at its section's end. */
+  advanced?: true;
 }
 
 /** The row for the cloud provider's API key, kept in the OS key store and not in settings.toml. */
@@ -169,6 +178,10 @@ export const SETTING_GROUPS: SettingGroup[] = [
     rows: [{ key: LOGIN, label: "Start Utter at login", sub: "So dictation is ready whenever you are." }],
   },
   {
+    title: "Updates",
+    rows: [{ key: "check_for_updates", label: "Tell me about new versions", sub: "Asks GitHub once a day. Nothing you say or write is sent." }],
+  },
+  {
     title: "Storage",
     purpose: "What Utter keeps from your dictations and meetings, and for how long.",
     rows: [
@@ -183,8 +196,11 @@ export const SETTING_GROUPS: SettingGroup[] = [
   },
   {
     title: "Overlay",
-    purpose: "The small window that shows while you dictate.",
-    rows: [{ key: "overlay_place", label: "Overlay position", sub: "Drag the overlay anywhere. Reset puts it back at the bottom centre." }],
+    purpose: "The small black pill that shows while you dictate.",
+    rows: [
+      { key: "resting_pill", label: "Always on screen", sub: "Rests as a row of tiny U’s while nothing goes on. Off hides it until you dictate." },
+      { key: "overlay_place", label: "Overlay position", sub: "Drag the overlay anywhere. Reset puts it back at the bottom centre." },
+    ],
   },
   {
     title: "Speech",
@@ -202,7 +218,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { key: "shortcuts.hold", label: "Hold to dictate", sub: "Hold it, speak, let go. The text lands where your cursor is." },
       { key: "shortcuts.toggle", label: "Press to dictate", sub: "Press once to start and again to stop, for long dictations." },
       { key: "shortcuts.note", label: "Note pop-up key", sub: "Opens the day note from any app." },
-      { key: "start_delay_ms", label: "Start delay", sub: "How long a shortcut waits before recording starts." },
+      { key: "start_delay_ms", label: "Start delay", sub: "How long a shortcut waits before recording starts.", advanced: true },
       { key: "dictation_sounds", label: "Sounds", sub: "A short sound when Utter starts listening, and another when it stops." },
     ],
   },
@@ -210,7 +226,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
     title: "Microphone",
     rows: [
       { key: "microphone", label: "Microphone", sub: "Used for dictation and for your side of a meeting." },
-      { key: "recording_limit_minutes", label: "Recording limit", sub: "A dictation stops and is typed out after this long." },
+      { key: "recording_limit_minutes", label: "Recording limit", sub: "A dictation stops and is typed out after this long.", advanced: true },
     ],
   },
   {
@@ -236,12 +252,13 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { key: "cloud_base_url", label: "Address", sub: "Your provider's address, OpenAI-compatible or Anthropic's." },
       { key: "cloud_model", label: "Cloud model", sub: "The provider's model that cleans up your words." },
       { key: API_KEY, label: "API key" },
-      { key: "context_model", label: "Context model", sub: "Tells cleanup which app you are in, from its name and window title." },
-      { key: "cleanup_fallback", label: "If cleanup fails", sub: "Where it goes next. Off types your words as spoken." },
+      { key: "context_model", label: "Context model", sub: "Tells cleanup which app you are in, from its name and window title.", advanced: true },
+      { key: "cleanup_fallback", label: "If cleanup fails", sub: "Where it goes next. Off types your words as spoken.", advanced: true },
       {
         key: "instruction_guard",
         label: "Keep my words if the model answers them",
         sub: "When the model replies to what you said instead of tidying it, your words are typed as spoken.",
+        advanced: true,
       },
     ],
   },
@@ -273,7 +290,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
     purpose: "Who writes each meeting’s summary and pulls out its tasks.",
     rows: [
       { key: "meeting_summary", label: "Summary model", sub: `Writes each meeting’s summary and its tasks. ${THIS_COMPUTER} runs Gemma\u00a04\u00a0E4B.` },
-      { key: "claude_plan_model", label: "Claude plan model", sub: "The model Claude Code uses on your plan." },
+      { key: "claude_plan_model", label: "Claude plan model", sub: "The model Claude Code uses on your plan.", advanced: true },
     ],
   },
   {
@@ -319,6 +336,16 @@ export function shownGroups(settings: Map<string, unknown>): SettingGroup[] {
     ...group,
     rows: group.rows.filter((row) => !hidden.has(row.key)),
   })).filter((group) => group.rows.length > 0);
+}
+
+/** What a section's Advanced line says of the rows under it: how many are not as Utter sets them,
+ * so one changed is never out of sight, else their names. */
+export function advancedLine(rows: SettingRow[], settings: Map<string, unknown>, choices: Map<string, Pick<SettingChoices, "default">>): string {
+  const changed = rows.filter((row) => {
+    const rule = choices.get(row.key);
+    return rule !== undefined && (settings.get(row.key) ?? "") !== (rule.default ?? "");
+  }).length;
+  return changed > 0 ? `${changed} changed` : rows.map((row) => row.label).join(", ");
 }
 
 /** Plain words for settings.toml's choices where they differ. */

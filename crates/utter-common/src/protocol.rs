@@ -172,6 +172,12 @@ pub enum Command {
     /// Start Utter at login, or not.
     #[serde(rename = "login.set")]
     LoginSet { on: bool },
+    /// This version, and the newer one that is out ([`NewVersion`]); GitHub is not asked now.
+    #[serde(rename = "update.status")]
+    UpdateStatus,
+    /// Opens the newer version's page in the browser.
+    #[serde(rename = "update.open")]
+    UpdateOpen,
     /// The dictations `query` finds, newest first, at most `limit` (the app's History rows).
     #[serde(rename = "history.list")]
     HistoryList { query: String, limit: Option<u32> },
@@ -458,6 +464,16 @@ pub struct Login {
     pub state: String,
 }
 
+/// Whether a new version of Utter is out, as `update.status` answers.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewVersion {
+    /// The version running, `0.2.722`.
+    pub version: String,
+    /// The newer one that is out, when the last check found one.
+    pub available: Option<String>,
+}
+
 /// One meeting, as `meeting.show` and `meeting.transcribe` answer: its id, the saved record,
 /// and the Markdown file written beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -722,6 +738,17 @@ pub enum ErrorKind {
     Failed,
 }
 
+/// What sees to a refusal, where one button does.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Fix {
+    /// Turning the microphone on for Utter, on the OS's own page.
+    AllowMicrophone,
+    /// Asking again, once what was in the way is gone.
+    TryAgain,
+}
+
 /// A reply: `{"v":39,"ok":true,"data":…,"token":"…"}` or
 /// `{"v":39,"ok":false,"kind":"failed","error":"…","token":"…"}`.
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -736,6 +763,9 @@ pub struct Reply {
     pub kind: Option<ErrorKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// What sees to the error, for the window's button; most have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<Fix>,
     /// The app's socket token, added by the socket as the reply is sent; `utter` ignores
     /// replies without it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -750,6 +780,7 @@ impl Reply {
             data: serde_json::to_value(data).ok(),
             kind: None,
             error: None,
+            fix: None,
             token: String::new(),
         }
     }
@@ -761,6 +792,7 @@ impl Reply {
             data: None,
             kind: Some(kind),
             error: Some(error.into()),
+            fix: None,
             token: String::new(),
         }
     }
@@ -1051,7 +1083,7 @@ pub struct LogTail {
 
 /// What a setting takes, as `config.choices` answers.
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SettingChoices {
     pub key: String,
     /// The values offered in a list, beside which some settings take others (a hold key
@@ -1059,6 +1091,9 @@ pub struct SettingChoices {
     pub choices: Option<Vec<String>>,
     /// What it takes, as `utter config set` prints it: `on | off`, `fast | accurate`.
     pub takes: String,
+    /// Its value until it is changed, as `config.get` answers it; `None` for one left empty.
+    #[cfg_attr(feature = "specta", specta(type = Option<specta_typescript::Unknown>))]
+    pub default: Option<Value>,
 }
 
 /// How far Claude Code or Claude Desktop reaches Utter, as `agents.list` answers.

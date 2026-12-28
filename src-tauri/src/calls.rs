@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use utter_core::meetings::call_apps::{self, CallEndDebounce};
 use utter_core::meetings::urls::meeting_in_window;
+use utter_platform::permissions::{self, Permission, PermissionKind};
 
-use crate::meeting::Meetings;
+use crate::meeting::{Meetings, Refused};
 use crate::overlay::{self, NoticeKind, OverlayState};
 use crate::settings::SettingsStore;
 
@@ -37,6 +38,9 @@ struct ScanState {
     end: CallEndDebounce,
     /// Whether the current call was offered (shown, declined, or left to time out).
     offered: bool,
+    /// Whether Allow was pressed for this call's refused recording: it is offered again once the
+    /// microphone is on.
+    waits_for_microphone: bool,
     /// Whether the current recording stops with the call: started while the call was in
     /// progress ([`Calls::recording_started`]), or by joining a calendar event's call link
     /// ([`Calls::stops_with_the_call`]).
@@ -54,6 +58,12 @@ struct Ended {
 }
 
 impl ScanState {
+    /// Whether to offer the current call now, not yet offered; `microphone_off` is asked only when
+    /// it matters.
+    fn offers_now(&self, free: bool, microphone_off: impl FnOnce() -> bool) -> bool {
+        !self.offered && free && !(self.waits_for_microphone && microphone_off())
+    }
+
     /// Takes in who holds the microphone and whether a meeting records; returns the current call
     /// once it has ended, forgetting it.
     fn observe(&mut self, holders: &BTreeSet<String>, recording: bool, now: f64) -> Option<Ended> {
@@ -107,7 +117,7 @@ impl Calls {
     }
 
     /// Record pressed on the offer: records the call, stopping when its app lets go.
-    pub fn record(&self, app: &AppHandle) -> Result<(), String> {
+    pub fn record(&self, app: &AppHandle) -> Result<(), Refused> {
         crate::meeting::start(app, None)?;
         overlay::withdraw_call_offer(app);
         Ok(())
@@ -125,6 +135,16 @@ impl Calls {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn stops_with_the_call(&self) {
         self.lock().recording = true;
+    }
+
+    /// Allow pressed on a refused recording: the call, if it is still on by then, is offered again
+    /// once the microphone is.
+    pub fn offer_once_allowed(&self) {
+        let mut state = self.lock();
+        if state.current.is_some() {
+            state.offered = false;
+            state.waits_for_microphone = true;
+        }
     }
 
     /// The cross on the offer: the app is not offered again until it lets go of the microphone.
@@ -154,6 +174,9 @@ impl Calls {
             if had.offered {
                 overlay::withdraw_call_offer(app);
             }
+            if had.current.is_some() {
+                overlay::withdraw_refusal(app);
+            }
             return;
         }
         let holders: BTreeSet<String> = utter_platform::meeting::microphone_holders()
@@ -170,14 +193,18 @@ impl Calls {
             if ended.offered {
                 overlay::withdraw_call_offer(app);
             }
+            overlay::withdraw_refusal(app);
             if ended.stop {
                 call_ended(app, &ended.call);
             }
             return;
         }
         if let Some(call) = state.current.clone() {
-            if !state.offered && !recording && overlay::idle() {
+            let microphone_off =
+                || permissions::status(PermissionKind::Microphone) == Permission::Denied;
+            if state.offers_now(!recording && overlay::idle(), microphone_off) {
                 state.offered = true;
+                state.waits_for_microphone = false;
                 drop(state);
                 overlay::offer_call(app, &call.name);
             }
@@ -267,6 +294,24 @@ mod tests {
         assert_eq!(state.observe(&BTreeSet::new(), true, 10.0), None);
         let ended = state.observe(&BTreeSet::new(), true, 12.0);
         ended.expect("the call ended").stop
+    }
+
+    #[test]
+    fn a_call_refused_for_the_microphone_is_offered_again_once_it_is_on() {
+        let calls = Calls::default();
+        // With no call on there is nothing to offer.
+        calls.offer_once_allowed();
+        assert!(!calls.lock().waits_for_microphone);
+        *calls.lock() = ScanState {
+            current: Some(teams()),
+            offered: true,
+            ..ScanState::default()
+        };
+        assert!(!calls.lock().offers_now(true, || false), "offered once");
+        calls.offer_once_allowed();
+        assert!(!calls.lock().offers_now(true, || true), "still off");
+        assert!(!calls.lock().offers_now(false, || false), "not free");
+        assert!(calls.lock().offers_now(true, || false));
     }
 
     #[test]

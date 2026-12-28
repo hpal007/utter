@@ -184,6 +184,14 @@ fn menu(app: &AppHandle, state: &MenuState) -> tauri::Result<Menu<Wry>> {
         )?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
+    if let Some(version) = &state.update {
+        menu.append(&item(
+            "update",
+            &format!("Utter {version} is available…"),
+            true,
+        )?)?;
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     // The next meeting, picked to join it: its call link opens and it records under its title.
     // Hidden while a meeting records, so it never starts a second.
     if let Some(next) = state.next.as_ref().filter(|_| !state.recording) {
@@ -304,6 +312,7 @@ mod tests {
             ask_to_record_calls: true,
             summary: MeetingSummarySource::Gemma,
             claude_signed_out: false,
+            update: None,
         };
         let marked: Vec<_> = pickers(&state)
             .into_iter()

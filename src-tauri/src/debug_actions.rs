@@ -33,10 +33,7 @@ pub fn debug_overlay(app: &AppHandle, show: bool) {
             }
             let t = i as f32 * 0.05;
             let level = (0.35 + 0.3 * (t * 5.0).sin() + 0.2 * (t * 13.0).sin()).clamp(0.0, 1.0);
-            overlay::set(
-                &app,
-                OverlayState::listening(level, f64::from(t), overlay::ListeningStatus::default()),
-            );
+            overlay::set(&app, OverlayState::listening(level, f64::from(t), false));
             std::thread::sleep(step);
         }
         if RUN.load(Ordering::SeqCst) == run {

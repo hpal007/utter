@@ -9,6 +9,7 @@
 import { commands, type AddedCleanupModel_Serialize as AddedCleanupModel, type ModelChoice, type ModelFile, type ModelsCatalog_Serialize as ModelsCatalog, type PullProgress } from "../bindings";
 import { ask } from "./ask";
 import { el, fill, type Child } from "./el";
+import { tipMore } from "./tip";
 import { confirmDialog } from "./meeting-delete";
 import { drafterLeftBehind, drafterLeftLine, sheetWaitsFor, shortHash, size } from "./models";
 import "./model-sheet.css";
@@ -246,7 +247,7 @@ function isKept(picked: Picked): boolean {
 function fileLines(picked: Picked, change: (() => void) | null): HTMLElement[] {
   let second: Child[];
   if (picked.problem) second = [picked.problem];
-  else if (picked.read?.sha256) second = [`${size(picked.read.size_mb)} · `, el("span", { class: "mono", title: "The file’s fingerprint: the same file always has the same one." }, `sha256 ${shortHash(picked.read.sha256)}`)];
+  else if (picked.read?.sha256) second = [`${size(picked.read.size_mb)} · `, el("span", { class: "mono", ...tipMore("The file’s fingerprint: the same file always has the same one.") }, `sha256 ${shortHash(picked.read.sha256)}`)];
   else if (picked.read) second = [size(picked.read.size_mb)];
   else if (isKept(picked)) second = ["In the models folder"];
   else second = [`Reading the file, ${Math.round(picked.done * 100)}%`];

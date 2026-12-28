@@ -5,6 +5,7 @@
  * line. Once stopped, the clock holds and the page says it is being written up.
  */
 import { el, icon, type Child } from "./el";
+import { tip } from "./tip";
 import type { LiveWords } from "./live-words";
 import { orUntitled, timestamp, type Live } from "./meetings";
 import "./live-page.css";
@@ -63,7 +64,7 @@ export function drawLivePage(root: HTMLElement, live: Live, parts: LiveParts) {
 function heading(live: Live, parts: LiveParts): HTMLElement {
   const recording = live.phase === "recording";
   const title = orUntitled(live.title);
-  const stop = el("button", { type: "button", class: "day-button live-stop", title: "Stop the recording (Ctrl+S)", "aria-keyshortcuts": "ctrl+s" }, el("i", { "aria-hidden": "true" }), "Stop");
+  const stop = el("button", { type: "button", class: "day-button live-stop", ...tip("Stop the recording", "Ctrl+S"), "aria-keyshortcuts": "ctrl+s" }, el("i", { "aria-hidden": "true" }), "Stop");
   stop.addEventListener("click", parts.stop);
   return el(
     "header",
@@ -71,7 +72,7 @@ function heading(live: Live, parts: LiveParts): HTMLElement {
     el(
       "div",
       { class: "live-say" },
-      el("h2", { class: "day-title" }, el("span", { class: "live-title", title }, title), " ", el("span", { class: "day-second live-clock" }, timestamp(parts.seconds))),
+      el("h2", { class: "day-title" }, el("span", { class: "live-title", ...tip(title) }, title), " ", el("span", { class: "day-second live-clock" }, timestamp(parts.seconds))),
       el("p", { class: live.failure ? "live-state problem" : "live-state" }, stateLine(live), recording ? el("span", { class: "meters" }) : null),
     ),
     recording ? stop : null,
@@ -101,7 +102,7 @@ function turns(live: Live, words: LiveWords): HTMLElement[] {
   const row = (key: string, who: string, at: string, text: string) => {
     const same = who === last;
     last = who;
-    rows.push(el("div", { class: same ? "live-turn same" : "live-turn" }, el("span", { class: "who", title: who }, same ? "" : who), words.words(key, text), el("span", { class: "at" }, at)));
+    rows.push(el("div", { class: same ? "live-turn same" : "live-turn" }, el("span", { class: "who", ...tip(who) }, same ? "" : who), words.words(key, text), el("span", { class: "at" }, at)));
   };
   live.lines.forEach((line, i) => row(String(i), line.you ? "You" : (line.name ?? "Them"), timestamp(line.at), line.text));
   if (live.saying.you) row("you", "You", "now", live.saying.you);

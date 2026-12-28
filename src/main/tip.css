@@ -1,0 +1,38 @@
+/* A control's tooltip (tip.ts): what it does, and its key. */
+.tip {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 240px;
+  padding: 5px 8px;
+  border-radius: var(--r-small);
+  background: var(--sheet);
+  box-shadow: 0 0 0 0.5px var(--border), 0 6px 18px -6px var(--shadow);
+  color: var(--ink);
+  font: 400 var(--t-small) / 1.35 var(--font-ui);
+  pointer-events: none;
+}
+
+.tip[hidden] {
+  display: none;
+}
+
+.tip kbd {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tip.first {
+    animation: tip-in 0.1s ease-out;
+  }
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}

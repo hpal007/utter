@@ -16,6 +16,7 @@ import {
   wordShown,
 } from "./dictionary";
 import { el, fill, icon, type Child } from "./el";
+import { tip } from "./tip";
 import type { Key, Page } from "./page";
 import { pageHead } from "./page-head";
 import { confirmSheet, editSheet, pickSheet, sheetOpen, type Outcome } from "./writing-sheet";
@@ -439,8 +440,8 @@ export class WordsPage implements Page {
   /** A row of the table, its Edit and Delete at the end. */
   private row(item: Word | SnippetInfo, index: number, kind: Tab, cells: Child[]): HTMLElement {
     const name = "word" in item ? item.word : item.command;
-    const editButton = el("button", { type: "button", class: "writing-icon", "aria-label": `Edit ${name}`, title: "Edit" }, icon([PEN]));
-    const deleteButton = el("button", { type: "button", class: "writing-icon", "aria-label": `Delete ${name}`, title: "Delete" }, icon([TRASH]));
+    const editButton = el("button", { type: "button", class: "writing-icon", "aria-label": `Edit ${name}`, ...tip("Edit") }, icon([PEN]));
+    const deleteButton = el("button", { type: "button", class: "writing-icon", "aria-label": `Delete ${name}`, ...tip("Delete") }, icon([TRASH]));
     editButton.addEventListener("click", () => this.edit(item));
     deleteButton.addEventListener("click", () => this.remove(item));
     const on = this.at === index;

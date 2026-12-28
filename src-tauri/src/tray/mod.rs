@@ -17,8 +17,8 @@ use crate::calls::Calls;
 use crate::commands::HistoryState;
 use crate::history_actions;
 use crate::main_window;
-use crate::meeting::Meetings;
-use crate::overlay::{self, NoticeKind, OverlayState};
+use crate::meeting::{Meetings, Refused};
+use crate::overlay::{self, NoticeKind, OverlayState, Wanted};
 use crate::readiness::{self, Readiness};
 use crate::settings::SettingsStore;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,7 +26,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Manager};
-use utter_common::protocol::{self, CalendarEvent, Command, Model};
+use utter_common::protocol::{self, CalendarEvent, Command, Model, Reply};
 use utter_common::settings::{CleanupEngine, MeetingSummarySource, SYSTEM_MICROPHONE};
 use utter_common::socket::Progress;
 use utter_platform::audio::{self, InputDevice, Microphone};
@@ -82,6 +82,8 @@ struct MenuState {
     summary: MeetingSummarySource,
     /// Whether the last write-up on the Claude plan found Claude Code signed out or expired.
     claude_signed_out: bool,
+    /// The newer version of Utter that is out.
+    update: Option<String>,
 }
 
 /// How dictations are cleaned up.
@@ -288,6 +290,7 @@ fn read_state(app: &AppHandle, slow: &mut SlowReads, fresh: bool) -> Option<Menu
     };
     Some(MenuState {
         claude_signed_out: crate::claude_login::signed_out(),
+        update: crate::updates::available(&settings),
         status,
         next: slow
             .calendar
@@ -595,6 +598,15 @@ fn act(app: &AppHandle, what: &str) {
                 tracing::warn!(%error, "Terminal was not opened on claude auth login");
             }
         }
+        "update" => {
+            let app = app.clone();
+            spawn(move || {
+                let settings = app.state::<Arc<SettingsStore>>().get();
+                if let Err(why) = crate::updates::open(&settings) {
+                    failed(&app, "The download page did not open.", why);
+                }
+            });
+        }
         // The window's Meeting page follows the one recording.
         "live" => main_window::open_on(app, "meeting"),
         // Past meetings' last entry: the window's list of them all.
@@ -606,12 +618,10 @@ fn act(app: &AppHandle, what: &str) {
                 tracing::warn!(%error, "the note pop-up was not shown from the menu");
             }
         }
-        "start" => ask(app, "The meeting did not start.", || {
-            Command::MeetingStart {
-                follows: false,
-                title: None,
-            }
-        }),
+        "start" => {
+            let app = app.clone();
+            spawn(move || start_meeting(&app, Wanted::default()));
+        }
         "stop" => ask(app, "The meeting did not stop.", || Command::MeetingStop),
         "copy-last" => copy_last(app),
         "calls" => {
@@ -701,20 +711,33 @@ fn join(app: &AppHandle, event_id: String) {
                 Err(error) => tracing::warn!(%error, "the meeting's call link was not opened"),
             }
         }
-        let title = joining.title.map(str::to_owned);
-        match answer(
-            &app,
-            Command::MeetingStart {
-                follows: false,
-                title,
-            },
-        ) {
-            // Recording a call it joined, it stops when that call ends.
-            Ok(()) if opened => app.state::<Arc<Calls>>().stops_with_the_call(),
-            Ok(()) => {}
-            Err(why) => failed(&app, HEADLINE, why),
-        }
+        let wanted = Wanted {
+            title: joining.title.map(str::to_owned),
+            joined: opened,
+        };
+        start_meeting(&app, wanted);
     });
+}
+
+/// Records the meeting `wanted`, or says on the overlay why it did not start and what sees to it.
+fn start_meeting(app: &AppHandle, wanted: Wanted) {
+    let reply = reply(
+        app,
+        Command::MeetingStart {
+            follows: false,
+            title: wanted.title.clone(),
+        },
+    );
+    if !reply.ok {
+        let refused = Refused {
+            why: reply.error.unwrap_or_default(),
+            fix: reply.fix,
+        };
+        overlay::meeting_refused(app, refused, wanted);
+    } else if wanted.joined {
+        // Recording a call it joined, it stops when that call ends.
+        app.state::<Arc<Calls>>().stops_with_the_call();
+    }
 }
 
 /// What joining a calendar event does with it.
@@ -813,9 +836,18 @@ fn failed(app: &AppHandle, headline: &str, why: String) {
     );
 }
 
-/// Runs `command` as the socket would and returns its error, if any. The menu is rebuilt
-/// afterwards either way.
+/// Runs `command` as the socket would and returns its error, if any.
 fn answer(app: &AppHandle, command: Command) -> Result<(), String> {
+    let reply = reply(app, command);
+    if reply.ok {
+        Ok(())
+    } else {
+        Err(reply.error.unwrap_or_default())
+    }
+}
+
+/// Runs `command` as the socket would. The menu is rebuilt afterwards either way.
+fn reply(app: &AppHandle, command: Command) -> Reply {
     let mut nothing = |_| Ok(());
     let answer = crate::control::answer(app, command, &mut Progress::to(&mut nothing));
     if let Some(then) = answer.then {
@@ -823,11 +855,7 @@ fn answer(app: &AppHandle, command: Command) -> Result<(), String> {
     }
     FORCE_REBUILD.store(true, Ordering::SeqCst);
     nudge();
-    if answer.reply.ok {
-        Ok(())
-    } else {
-        Err(answer.reply.error.unwrap_or_default())
-    }
+    answer.reply
 }
 
 fn spawn(run: impl FnOnce() + Send + 'static) {

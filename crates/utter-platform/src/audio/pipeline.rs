@@ -2,7 +2,7 @@
 //! and the worker that downmixes, resamples to 16 kHz and cuts ~20 ms chunks
 //! (reference/guides/audio.md, "Real-time thread rules" and "Format and resampling").
 
-use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -286,6 +286,8 @@ pub(crate) struct Shared {
     /// The newest chunk's RMS as `f32` bits, written as it is cut, before it waits in the
     /// channel: the overlay's meter reads it while the receiver is busy.
     pub(crate) level: AtomicU32,
+    /// Whether the device has delivered anything yet.
+    pub(crate) delivers: AtomicBool,
 }
 
 impl Default for Shared {
@@ -295,6 +297,7 @@ impl Default for Shared {
             dropped: AtomicU64::new(0),
             failure: Mutex::new(None),
             level: AtomicU32::new(0.0_f32.to_bits()),
+            delivers: AtomicBool::new(false),
         }
     }
 }

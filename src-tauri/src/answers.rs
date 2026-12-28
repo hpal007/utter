@@ -12,7 +12,7 @@ use crate::notes::Notes;
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
-use utter_common::protocol::{Command, HistoryText, Recording, Reply};
+use utter_common::protocol::{Command, ErrorKind, HistoryText, Recording, Reply};
 use utter_core::dictionary::{DictionaryEntry, Snippet};
 
 /// Answers one of this module's commands; `None` for any other.
@@ -61,7 +61,13 @@ pub fn answer(app: &AppHandle, command: &Command) -> Option<Result<Reply, String
             app.state::<Arc<DictionaryStore>>().export_text(),
         )),
         Command::MeetingStatus => Ok(Reply::done(meeting::status(app))),
-        Command::MeetingStart { title, .. } => meeting::start(app, title.clone()).map(Reply::done),
+        Command::MeetingStart { title, .. } => Ok(match meeting::start(app, title.clone()) {
+            Ok(status) => Reply::done(status),
+            Err(refused) => Reply {
+                fix: refused.fix,
+                ..Reply::failed(ErrorKind::Failed, refused.why)
+            },
+        }),
         Command::MeetingStop => meeting::stop(app).map(Reply::done),
         Command::MeetingList => Ok(Reply::done(app.state::<Arc<Meetings>>().rows())),
         Command::MeetingSearch { query, limit } => Ok(Reply::done(crate::meeting_search::search(

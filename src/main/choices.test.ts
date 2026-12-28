@@ -8,6 +8,7 @@ import {
   SETTING_GROUPS,
   calendarRow,
   choiceLabel,
+  advancedLine,
   shownGroups,
   cleanupModelChoices,
   cleanupModelInUse,
@@ -19,6 +20,7 @@ import {
   micValue,
   startDelayChoices,
   suggestionLine,
+  updateLine,
 } from "./choices";
 
 const mic = (id: string, name: string, more: Partial<Mic> = {}): Mic => ({
@@ -226,6 +228,23 @@ describe("the Appearance group", () => {
   });
 });
 
+describe("a section's Advanced line", () => {
+  const rows = SETTING_GROUPS.flatMap((group) => group.rows).filter((row) => ["start_delay_ms", "cleanup_fallback"].includes(row.key));
+  const choices = new Map<string, { default: unknown }>([
+    ["start_delay_ms", { default: 0 }],
+    ["cleanup_fallback", { default: null }],
+  ]);
+
+  it("names what is under it while all is as Utter sets it", () => {
+    expect(rows.every((row) => row.advanced)).toBe(true);
+    expect(advancedLine(rows, new Map<string, unknown>([["start_delay_ms", 0], ["cleanup_fallback", ""]]), choices)).toBe("Start delay, If cleanup fails");
+  });
+
+  it("counts the ones changed instead", () => {
+    expect(advancedLine(rows, new Map([["start_delay_ms", 200]]), choices)).toBe("1 changed");
+  });
+});
+
 describe("the note pop-up key", () => {
   it("sits in Dictation's Keys right after Press to dictate, not in General", () => {
     const groups = shownGroups(new Map());
@@ -259,5 +278,13 @@ describe("a calendar account's row", () => {
       look: false,
     });
     expect(calendarRow("not_connected", true, "google").button).toBe("cancel");
+  });
+});
+
+describe("the new version's line", () => {
+  it("names both versions, and says nothing while none is newer", () => {
+    expect(updateLine({ version: "0.2.8", available: "0.2.9" })).toBe("Utter 0.2.9 is available. You have 0.2.8.");
+    expect(updateLine({ version: "0.2.8", available: null })).toBeNull();
+    expect(updateLine(null)).toBeNull();
   });
 });

@@ -6,18 +6,29 @@ import {
   commands,
   type OverlayState_Serialize as OverlayState,
 } from "../bindings";
+import { keyLabel } from "../main/key-label";
 import * as capsule from "./capsule";
+import { Motion, STILL, type Moves } from "./motion";
+import { Voice } from "./voice";
 
 type VisibleState = Exclude<OverlayState, { phase: "hidden" }>;
 
 /** The capsule's fade-out (`Overlay.css`), with a frame to spare. */
 const FADE_OUT_MS = 500;
 
+/** Words leave quickly, and the next come in once they are gone. */
+const LEAVE_MS = 130;
+const COME_MS = 260;
+const COME_AFTER_MS = 110;
+
 /**
- * The overlay as a small sand paper pill with a soft shadow, the same in light and dark.
- * While a dictation records it shows the voice as a line of fine lights; otherwise a status line or a notice's card. It morphs between sizes inside a fixed window, is
- * never focused, and takes clicks only where Rust lets it (tauri.md, "The recording overlay").
- * Rust tests the pointer against the size this reports. Plain DOM, no framework.
+ * The overlay as one small black pill, the same in light and dark. At rest it is a flat
+ * line of tiny U's; a voice lifts them into a wave while a dictation or a meeting records, and they
+ * draw in and fade
+ * for a question's or a notice's words (`motion.ts`). The words come and go over them. It moves
+ * inside a fixed window, is never focused, and takes clicks only where Rust lets it (tauri.md,
+ * "The recording overlay"). Rust tests the pointer against the size this reports. Plain DOM, no
+ * framework.
  */
 export class Overlay {
   private readonly root: HTMLElement;
@@ -25,17 +36,16 @@ export class Overlay {
   private card: HTMLDivElement | null = null;
   private row: HTMLDivElement | null = null;
   private drawn: DrawnRow | null = null;
+  private motion: Motion | null = null;
   private shown: VisibleState | null = null;
   private appeared = false;
   private entering = false;
   private enterFrames: number[] = [];
   /** How tall a notice's words come to, in points; 0 until measured. */
   private textHeight = 0;
-  private level = 0;
-  /** How much of the recording limit is used, 0 to 1. */
-  private used = 0;
-  /** A recording meeting's levels, you and the call, 0 to 1. */
-  private voices = { you: 0, them: 0 };
+  /** The voices heard: a dictation's or your side of a meeting, and the call. */
+  private readonly you = new Voice();
+  private readonly them = new Voice();
   /** The timer that removes the capsule once its fade-out ends. */
   private takeDownTimer = 0;
   /** The size last sent to Rust, so each is sent once while visible. */
@@ -59,11 +69,7 @@ export class Overlay {
       return;
     }
     const before = { shown: this.shown, appeared: this.appeared };
-    if (next.phase === "listening") {
-      this.level = next.level ?? 0;
-      this.used = next.used ?? 0;
-    }
-    if (next.phase === "meeting") this.voices = { you: next.you ?? 0, them: next.them ?? 0 };
+    this.hear(next, before.shown);
     if (!before.appeared) this.enter();
     this.shown = next;
     this.appeared = true;
@@ -74,7 +80,21 @@ export class Overlay {
       this.draw(next);
       this.render(true);
     } else {
-      this.update();
+      this.motion?.wake();
+    }
+  }
+
+  /** Takes the levels `next` brings, afresh when another kind of recording starts. */
+  private hear(next: VisibleState, before: VisibleState | null) {
+    if (next.phase !== before?.phase) {
+      this.you.forget();
+      this.them.forget();
+    }
+    const now = performance.now();
+    if (next.phase === "listening") this.you.take(next.level ?? 0, now);
+    if (next.phase === "meeting") {
+      this.you.take(next.you ?? 0, now);
+      this.them.take(next.them ?? 0, now);
     }
   }
 
@@ -107,7 +127,8 @@ export class Overlay {
   }
 
   private takeDown() {
-    this.drawn?.stop();
+    this.motion?.stop();
+    this.motion = null;
     this.drawn = null;
     this.card?.remove();
     this.card = this.row = null;
@@ -126,6 +147,12 @@ export class Overlay {
         return () => void commands.overlayCallRecord();
       case "call-decline":
         return () => void commands.overlayCallDecline();
+    }
+    if (this.shown?.phase === "meetingRefused") {
+      const { fix } = this.shown;
+      if (button?.dataset.action === "refusal-close") return () => void commands.overlayRefusalClose();
+      if (button?.dataset.action === "refusal-fix") return () => void commands.overlayRefusalFix(fix);
+      return null;
     }
     switch (button?.dataset.action) {
       case "dictation-finish":
@@ -162,22 +189,23 @@ export class Overlay {
           if (result.status === "ok" && !result.data) action?.();
         });
       });
+      this.motion = new Motion(this.card, () => ({ you: this.you.level, them: this.them.level }));
       this.root.append(this.card);
     }
     if (!this.row) {
       this.row = element("div", "row");
       this.row.setAttribute("role", "status");
       this.row.setAttribute("aria-live", "polite");
-      this.card.replaceChildren(this.row);
+      this.card.replaceChildren(...(this.motion ? [this.motion.canvas] : []), this.row);
     }
     this.drawRow(shown);
   }
 
-  /** The status line; a recording's line keeps its meter and updates its clock in place. */
+  /** The words over the U's; a recording's stay and change in place, any others leave as the next
+   * come in. */
   private drawRow(shown: VisibleState) {
     if (!this.row) return;
-    // A recording keeps its wave across levels and clocks; going hands-free draws it afresh.
-    // Standing up or lying down draws it afresh too.
+    // Standing up or lying down draws them afresh too.
     const key =
       shown.phase === "listening"
         ? `listening ${shown.hands_free} ${stands(shown)}`
@@ -188,9 +216,22 @@ export class Overlay {
       this.drawn.refresh?.(shown);
       return;
     }
-    this.drawn?.stop();
-    this.drawn = rowFor(shown, () => this.level, () => this.used, () => this.voices, key);
-    this.row.replaceChildren(...this.drawn.nodes);
+    const leaving = this.drawn?.node;
+    this.drawn = rowFor(shown, key);
+    this.row.append(this.drawn.node);
+    if (!leaving) return;
+    if (STILL || this.entering) {
+      leaving.remove();
+      return;
+    }
+    leaving.classList.add("leaving");
+    leaving.setAttribute("aria-hidden", "true");
+    leaving.animate({ opacity: 0 }, { duration: LEAVE_MS, easing: "ease-out", fill: "forwards" }).onfinish =
+      () => leaving.remove();
+    this.drawn.node.animate(
+      [{ opacity: 0, filter: "blur(2px)" }, { opacity: 1, filter: "blur(0)" }],
+      { duration: COME_MS, delay: COME_AFTER_MS, easing: "ease-out", fill: "backwards" },
+    );
   }
 
   /** Lays the capsule out, then measures the lines it holds and lays it out again if they changed. */
@@ -202,8 +243,9 @@ export class Overlay {
   /** How tall a notice's words come to, at their own width; true when that changed. */
   private measure(): boolean {
     let height = this.textHeight;
-    if (this.shown?.phase === "notice") {
-      const text = this.row?.querySelector<HTMLElement>(".notice-text");
+    if (this.shown?.phase === "notice" || this.shown?.phase === "meetingRefused") {
+      // The one coming in: words on their way out are in the row still.
+      const text = this.drawn?.node.querySelector<HTMLElement>(".notice-text");
       if (text) {
         height = text.scrollHeight;
         text.classList.toggle("overflowing", height > capsule.NOTICE_TEXT_MAX);
@@ -218,33 +260,30 @@ export class Overlay {
   private update() {
     const card = this.card;
     if (!card) return;
-    const phase = this.shown?.phase;
-    const size = sizeOf(this.shown, this.textHeight);
+    const drawn = drawnOf(this.shown, this.textHeight);
+    const { size } = drawn;
+    const standing = this.shown !== null && stands(this.shown);
     const visible = this.appeared && !this.entering;
     card.className = [
       "capsule",
-      phase === "notice" && "card",
-      this.shown !== null && stands(this.shown) && "standing",
+      standing && "standing",
       visible && "appeared",
       this.entering && "entering",
     ]
       .filter(Boolean)
       .join(" ");
-    card.style.width = `${size.width}px`;
-    card.style.height = `${size.height}px`;
-    card.style.borderRadius = `${size.radius}px`;
-    const margin = capsule.MARGIN;
-    card.style.setProperty("--margin", `${margin}px`);
+    // Fading out, it keeps its shape.
+    if (this.appeared) this.motion?.to(drawn, movesOf(this.shown), standing, this.entering);
     if (!visible) {
       this.reported = "";
       return;
     }
     // The edge it grows from is in it so a move between the screen's halves re-sends the size.
     const edge = document.documentElement.dataset.down ?? "";
-    const reported = `${size.width} ${size.height} ${size.radius} ${margin} ${edge}`;
+    const reported = `${size.width} ${size.height} ${size.radius} ${edge}`;
     if (reported === this.reported) return;
     this.reported = reported;
-    void commands.overlayCapsule(size.width, size.height, size.radius, margin);
+    void commands.overlayCapsule(size.width, size.height, size.radius, capsule.MARGIN);
   }
 }
 
@@ -254,8 +293,6 @@ function sameView(a: VisibleState | null, b: VisibleState): boolean {
   if (a.phase === "listening" && b.phase === "listening") {
     return (
       a.clock === b.clock &&
-      a.seconds === b.seconds &&
-      a.countdown === b.countdown &&
       a.hands_free === b.hands_free
     );
   }
@@ -263,28 +300,38 @@ function sameView(a: VisibleState | null, b: VisibleState): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function sizeOf(shown: VisibleState | null, measured: number): capsule.Size {
+/** The panel's size and U's for `shown`; a notice's words came to `measured` tall. */
+function drawnOf(shown: VisibleState | null, measured: number): capsule.Drawn {
   switch (shown?.phase) {
     case "listening":
-      return capsule.listening(shown.countdown, shown.hands_free, stands(shown));
+      return capsule.listening(shown.hands_free, stands(shown));
     case "transcribing":
       return capsule.transcribing(shown.note ? lineText(shown.note) : null, stands(shown));
     case "notice":
       return capsule.notice(noticeWidth(shown), measured);
+    case "meetingRefused":
+      return capsule.refusal(refusalWidth(shown), measured, fixWidth(shown));
     case "callOffer":
-      // Room for the seconds left, shown as the offer runs out.
-      return capsule.question(lineText(OFFER_WORDS, " 10s"));
+      return capsule.question(lineText(OFFER_WORDS));
     case "keepMeeting":
       return capsule.question(lineText(`${shown.headline} `, shown.clock));
     case "meeting":
       return capsule.meeting(
         clockWidth(shown.clock),
         stands(shown),
-        shown.clock.split(":").length,
       );
-    default:
-      return capsule.listening();
+    default: {
+      const words = shown && hintWords(shown);
+      return words ? capsule.hint(lineText(words)) : capsule.resting(shown !== null && stands(shown));
+    }
   }
+}
+
+/** What moves the U's in `shown`. */
+function movesOf(shown: VisibleState | null): Moves {
+  if (shown?.phase === "transcribing") return "writing";
+  if (shown?.phase === "meeting") return "voices";
+  return shown?.phase === "listening" ? "voice" : "still";
 }
 
 /** How wide a line's words are in its 13 pt type: the words in medium, as the pill draws them,
@@ -294,51 +341,63 @@ function lineText(words: string, figure = ""): number {
   return textWidth(words, 500, 13) + textWidth(figure.replace(/\d/g, "0"), 400, 13);
 }
 
-/** Nodes drawn in the row, what stops their timers, and how a recording's row updates. */
+/** The words drawn for a state, and how a recording's change in place. */
 type DrawnRow = {
   key: string;
-  nodes: Node[];
-  stop: () => void;
+  node: HTMLElement;
   refresh?: (shown: VisibleState) => void;
 };
 
-/** The status line for `shown`: what the panel is doing. */
-function rowFor(
-  shown: VisibleState,
-  level: () => number,
-  used: () => number,
-  voices: () => Voices,
-  key: string,
-): DrawnRow {
+/** The words for `shown`: what the panel says over its U's. */
+function rowFor(shown: VisibleState, key: string): DrawnRow {
   switch (shown.phase) {
+    case "resting":
+      return restingRow(key, shown);
     case "listening":
-      return shown.hands_free
-        ? handsFreeRow(key, shown, used, stands(shown))
-        : heldRow(key, shown, level, stands(shown));
+      return recordingRow(key, shown);
     case "transcribing":
-      return writingRow(key, stands(shown) ? null : shown.note, stands(shown));
+      return writingRow(key, stands(shown) ? null : shown.note);
     case "callOffer":
       return offerRow(key, shown.name);
     case "keepMeeting":
       return keepRow(key, shown);
     case "notice":
       return noticeRow(key, shown);
+    case "meetingRefused":
+      return refusalRow(key, shown);
     case "meeting":
-      return meetingRow(key, shown, voices, stands(shown));
+      return meetingRow(key, shown, stands(shown));
   }
 }
 
-/** Whether `shown` stands up: a dictation's or a meeting's pill, while the overlay sits on a side
+/** Whether `shown` stands up: the pill at rest, a dictation's or a meeting's, while the overlay sits on a side
  * or in the middle of the screen (Rust's look, `data-stand` on `<html>`). Everything else lies
  * flat wherever it is. */
 function stands(shown: VisibleState): boolean {
   const pill =
-    shown.phase === "listening" || shown.phase === "transcribing" || shown.phase === "meeting";
+    shown.phase === "resting" ||
+    shown.phase === "listening" ||
+    shown.phase === "transcribing" ||
+    shown.phase === "meeting";
   return pill && document.documentElement.dataset.stand === "true";
 }
 
-/** A recording meeting's two levels, 0 to 1: you (the microphone) and the call. */
-type Voices = { you: number; them: number };
+type Resting = Extract<VisibleState, { phase: "resting" }>;
+
+/** What the resting pill says under the pointer: the key that dictates. Nothing standing up, where
+ * words would lie across it, or with no key set. */
+function hintWords(shown: Resting): string | null {
+  if (!shown.pointed || !shown.key || stands(shown)) return null;
+  return `${shown.hold ? "Hold" : "Press"} ${keyLabel(shown.key)} to talk`;
+}
+
+/** Nothing going on: the U's alone, or under the pointer the key that dictates. */
+function restingRow(key: string, shown: Resting): DrawnRow {
+  const words = hintWords(shown);
+  const line = element("span", "line centred", ...(words ? [element("span", "words", words)] : []));
+  line.setAttribute("aria-label", words ?? "Utter is ready");
+  return { key, node: line };
+}
 
 /** How wide a meeting's clock is in its 12 pt type, its digits all as wide as 0. */
 function clockWidth(clock: string): number {
@@ -346,168 +405,69 @@ function clockWidth(clock: string): number {
 }
 
 /**
- * A recording meeting: a breathing dot, a line of two voices (you on the top row, the call on the
- * bottom, each growing from the middle as that side speaks) and how long it has run, "12:04",
- * each digit rolling up to the next. A click anywhere opens the live transcript.
+ * A recording meeting: the U's, which move as you speak, the upside-down ones as the call does, and how long it has run,
+ * "12:04"; standing, the U's alone, with no number. A click anywhere opens the live transcript.
  */
 function meetingRow(
   key: string,
   shown: Extract<VisibleState, { phase: "meeting" }>,
-  voices: () => Voices,
   standing: boolean,
 ): DrawnRow {
-  const dot = element("span", "meeting-dot");
-  dot.setAttribute("aria-hidden", "true");
-  const you = follower(() => voices().you);
-  const them = follower(() => voices().them);
-  const middle = (capsule.MEETING_COLUMNS - 1) / 2;
-  const line = lightLine(
-    capsule.MEETING_COLUMNS,
-    VOICE_EASE,
-    (step) => {
-      const reach = [you(step), them(step)].map((level) => (level * capsule.MEETING_COLUMNS) / 2);
-      return (column, row) => Math.abs(column - middle) < reach[row];
-    },
-    standing,
-  );
-  const clock = meetingClock(standing);
-  const row = element("span", "line meeting", dot, line.node, clock.node);
+  const clock = standing ? null : tickingText("meeting-clock");
+  const row = element("span", "line meeting", ...(clock ? [clock.node] : []));
   const update = (next: VisibleState) => {
     if (next.phase !== "meeting") return;
-    clock.set(next.clock);
+    clock?.set(next.clock);
     row.setAttribute("aria-label", `Meeting recording, ${next.clock}. Click to open the live transcript.`);
   };
   update(shown);
-  return { key, nodes: [row], stop: line.stop, refresh: update };
-}
-
-/** A digit's line in the meeting's clock (`Overlay.css`, `.meeting-clock`). */
-const MEETING_DIGIT_HEIGHT = 14;
-
-/** A meeting's clock: "12:04" on one line lying flat; standing, its parts stacked, minutes over
- * seconds, the hours above past an hour, so no number ever lies on its side. */
-function meetingClock(standing: boolean) {
-  const node = element("span", standing ? "meeting-clock stack" : "meeting-clock");
-  node.setAttribute("aria-hidden", "true");
-  let parts: ReturnType<typeof rollingText>[] = [];
-  return {
-    node,
-    set(clock: string) {
-      const texts = standing ? clock.split(":") : [clock];
-      if (texts.length !== parts.length) {
-        parts = texts.map(() => rollingText("part", MEETING_DIGIT_HEIGHT));
-        node.replaceChildren(...parts.map((part) => part.node));
-      }
-      texts.forEach((text, index) => parts[index]?.set(text));
-    },
-  };
+  return { key, node: row, refresh: update };
 }
 
 type Listening = Extract<VisibleState, { phase: "listening" }>;
 
-/** The seconds in "m:ss", as Rust writes a recording's clock. */
-function secondsOf(clock: string): number {
-  const [minutes, seconds] = clock.split(":").map(Number);
-  return (minutes || 0) * 60 + (seconds || 0);
-}
-
-/** A held recording: the voice's line alone; in its last 30 s the seconds left beside it, in
- * the late colour. */
-function heldRow(
-  key: string,
-  shown: Listening,
-  level: () => number,
-  standing: boolean,
-): DrawnRow {
-  const line = element("span", "line centred");
-  const voice = voiceView(level, standing);
-  const left = element("span", "clock countdown");
-  if (!standing) left.style.width = `${capsule.COUNTDOWN_SLOT}px`;
-  line.append(voice.node, left);
+/** A recording, its U's drawn under it: held, nothing more; hands-free, ✕ at the left end, which
+ * throws it away, and ✓ at the right, which types it. */
+function recordingRow(key: string, shown: Listening): DrawnRow {
+  const line = shown.hands_free
+    ? element(
+        "span",
+        "line split",
+        roundButton("no", "dictation-discard", "Throw away", NO_KEY, glyph(CROSS)),
+        roundButton("yes", "dictation-finish", "Type it", YES_KEY, glyph(CHECK)),
+      )
+    : element("span", "line");
   const update = (next: VisibleState) => {
-    if (next.phase !== "listening") return;
-    const seconds = secondsOf(next.clock);
-    left.hidden = !next.countdown;
-    // Standing, the seconds alone, so the number reads upright under the line.
-    left.textContent = next.countdown ? (standing ? `${seconds}` : `${seconds}s left`) : "";
-    line.setAttribute(
-      "aria-label",
-      next.countdown ? `Recording, ${seconds} seconds left` : `Recording for ${next.clock}`,
-    );
+    if (next.phase === "listening") line.setAttribute("aria-label", `Recording for ${next.clock}`);
   };
   update(shown);
-  return { key, nodes: [line], stop: voice.stop, refresh: update };
+  return { key, node: line, refresh: update };
 }
 
-/** A hands-free recording: ✕ at the left end throws it away, then a line that fills as the
- * recording uses up its limit, and at the right end the seconds it has run in the round yes
- * button, which types it. In the last 30 s the line and the button take the late colour. */
-function handsFreeRow(
-  key: string,
-  shown: Listening,
-  used: () => number,
-  standing: boolean,
-): DrawnRow {
-  const fill = fillView(used, standing);
-  const seconds = rollingText("count", DIGIT_HEIGHT);
-  const yes = roundButton("yes", "dictation-finish", "Type it", YES_KEY, seconds.node);
-  yes.classList.add("seconds");
-  const line = element(
-    "span",
-    "line split",
-    roundButton("no", "dictation-discard", "Throw away", NO_KEY, glyph(CROSS)),
-    element("span", "middle", fill.node),
-    yes,
-  );
-  const update = (next: VisibleState) => {
-    if (next.phase !== "listening") return;
-    seconds.set(String(Math.max(0, Math.floor(next.seconds))));
-    line.classList.toggle("late", next.countdown);
-    line.setAttribute(
-      "aria-label",
-      next.countdown
-        ? `Recording, ${secondsOf(next.clock)} seconds left`
-        : `Recording for ${next.seconds} seconds`,
-    );
-  };
-  update(shown);
-  return { key, nodes: [line], stop: fill.stop, refresh: update };
-}
-
-/** Text of digits and colons in small type (`className`, each digit `digitHeight` tall), each
- * digit rolling up to the next as it changes. */
-function rollingText(className: string, digitHeight: number) {
+/** Text of digits and colons, each digit that changes rising softly into its place. */
+function tickingText(className: string) {
   const node = element("span", className);
   node.setAttribute("aria-hidden", "true");
-  let shown = "";
   return {
     node,
     set(text: string) {
-      if (text === shown) return;
-      const shape = (value: string) => value.replace(/\d/g, "0");
-      if (shape(text) !== shape(shown)) {
-        node.replaceChildren(
-          ...[...text].map((character) => {
-            if (!/\d/.test(character)) return element("span", "sep", character);
-            const strip = element("span", "strip");
-            for (let digit = 0; digit <= 9; digit += 1)
-              strip.append(element("span", undefined, String(digit)));
-            return element("span", "digit", strip);
-          }),
-        );
+      if (text.length !== node.children.length) {
+        node.replaceChildren(...[...text].map((one) => element("span", "digit", one)));
+        return;
       }
-      [...text].forEach((character, index) => {
-        if (!/\d/.test(character)) return;
-        const strip = node.children[index]?.firstElementChild as HTMLElement | null;
-        if (strip) strip.style.transform = `translateY(${-Number(character) * digitHeight}px)`;
+      [...text].forEach((one, index) => {
+        const digit = node.children[index];
+        if (digit.textContent === one) return;
+        digit.textContent = one;
+        if (!STILL)
+          digit.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], {
+            duration: 320,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          });
       });
-      shown = text;
     },
   };
 }
-
-/** A digit's line in the seconds button (`Overlay.css`, `.count`). */
-const DIGIT_HEIGHT = 12;
 
 /** The keys that answer the pill while it asks, as this computer writes them. */
 const MAC = navigator.userAgent.includes("Mac");
@@ -516,16 +476,16 @@ const YES_KEY = MAC ? "⌥↩" : "Alt+Enter";
 const OFFER_MS = 25_000;
 const NO_KEY = MAC ? "⌥⎋" : "Alt+Esc";
 
-/** A round button, `yes` dark or `no` grey, named with its key when hovered. */
+/** A round button, `yes` white or `no` grey, named with its key when hovered. */
 function roundButton(
   kind: "yes" | "no",
   action: string,
   name: string,
   key: string,
-  mark?: Element,
+  ...marks: Element[]
 ): HTMLButtonElement {
   const button = element("button", `round ${kind}`);
-  if (mark) button.append(mark);
+  button.append(...marks);
   button.type = "button";
   button.dataset.action = action;
   button.title = `${name}  ${key}`;
@@ -551,7 +511,40 @@ function noticeRow(
   const classes = ["notice", shown.kind, shown.opens && "opens"].filter(Boolean).join(" ");
   const card = element("span", classes, text);
   card.style.width = `${width}px`;
-  return { key, nodes: [card], stop: () => {} };
+  return { key, node: card };
+}
+
+type Refused = Extract<VisibleState, { phase: "meetingRefused" }>;
+
+const REFUSED_WORDS = "The meeting did not start.";
+/** What the button that sees to a refusal says. */
+const FIX_WORDS: Record<Refused["fix"], string> = { allowMicrophone: "Allow it", tryAgain: "Try again" };
+
+/** How wide a refusal's wider line comes to, and its button. */
+function refusalWidth(shown: Refused): number {
+  return Math.max(textWidth(REFUSED_WORDS, 500, 13), textWidth(shown.why, 400, 12));
+}
+
+function fixWidth(shown: Refused): number {
+  return capsule.fixWidth(textWidth(FIX_WORDS[shown.fix], 500, 12));
+}
+
+/** A meeting that did not start: ✕, why, and the button that sees to it. */
+function refusalRow(key: string, shown: Refused): DrawnRow {
+  const button = fixWidth(shown);
+  const text = element("span", "notice-text", element("strong", undefined, REFUSED_WORDS), element("span", "detail", shown.why));
+  text.style.width = `${capsule.refusalTextWidth(refusalWidth(shown), button)}px`;
+  const close = element("button", "round no", glyph(CROSS));
+  close.dataset.action = "refusal-close";
+  close.setAttribute("aria-label", "Close");
+  const fix = element("button", "fix", FIX_WORDS[shown.fix]);
+  fix.dataset.action = "refusal-fix";
+  fix.style.width = `${button}px`;
+  for (const one of [close, fix]) one.type = "button";
+  const line = element("span", "refusal notice problem", close, text, fix);
+  line.setAttribute("role", "alertdialog");
+  line.setAttribute("aria-label", `${REFUSED_WORDS} ${shown.why}`);
+  return { key, node: line };
 }
 
 /** How wide a notice's wider line comes to: the headline in 13 pt medium, or the detail in
@@ -586,30 +579,36 @@ function textWidth(text: string, weight: number, size: number): number {
 const OFFER_WORDS = "Record call?";
 
 /**
- * A call's offer: ✕, "Record call?" and the dark ✓, which records. Nothing records without it;
- * the offer running out or ✕ records nothing. The call's name is read out, not shown.
+ * A call's offer: ✕, "Record call?" and ✓, which records, in a ring that runs out as the offer
+ * does. Nothing records without it; the offer running out or ✕ records nothing. The call's name is
+ * read out, not shown.
  */
 function offerRow(key: string, name: string): DrawnRow {
-  // The seconds left, in grey for the last ten, as a recording's countdown is.
-  const left = element("span", "clock");
-  const started = Date.now();
-  const tick = () => {
-    const seconds = Math.ceil((OFFER_MS - (Date.now() - started)) / 1000);
-    left.textContent = seconds <= 10 && seconds > 0 ? ` ${seconds}s` : "";
-  };
-  tick();
-  const timer = window.setInterval(tick, 250);
+  const yes = roundButton("yes", "call-record", "Record", YES_KEY, ring(OFFER_MS), glyph(CHECK));
+  yes.classList.add("timed");
   const line = element(
     "span",
     "line split",
     roundButton("no", "call-decline", "Not now", NO_KEY, glyph(CROSS)),
-    element("span", "words", OFFER_WORDS, left),
-    roundButton("yes", "call-record", "Record", YES_KEY, glyph(CHECK)),
+    element("span", "words", OFFER_WORDS),
+    yes,
   );
   line.setAttribute("role", "alertdialog");
   line.setAttribute("aria-label", `${name} call. Record it? ${YES_KEY} records, ${NO_KEY} declines. Unanswered, nothing is recorded.`);
   line.title = "Unanswered, nothing is recorded.";
-  return { key, nodes: [line], stop: () => window.clearInterval(timer) };
+  return { key, node: line };
+}
+
+/** A ring that runs out in `lasts` milliseconds; under Reduce Motion a step each second. */
+function ring(lasts: number): SVGSVGElement {
+  const svg = glyph([["circle", { cx: "12", cy: "12", r: "11.25", pathLength: "1" }]]);
+  svg.setAttribute("class", "ring");
+  svg.firstElementChild?.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], {
+    duration: lasts,
+    easing: STILL ? `steps(${lasts / 1000})` : "linear",
+    fill: "forwards",
+  });
+  return svg;
 }
 
 /** A stopped meeting's question in words: "Short meeting 0:12". */
@@ -621,7 +620,7 @@ function keepWords(
 
 /**
  * A short or silent meeting's question: what it was and how long in grey, ✕ discards and the
- * dark ✓ keeps. Nothing is written up until it is answered; no answer keeps it.
+ * ✓ keeps. Nothing is written up until it is answered; no answer keeps it.
  */
 function keepRow(
   key: string,
@@ -643,204 +642,15 @@ function keepRow(
   line.setAttribute("role", "alertdialog");
   line.setAttribute("aria-label", `${keepWords(shown)}. Keep this meeting? Unanswered, it is kept.`);
   line.title = "Unanswered, it is kept.";
-  return { key, nodes: [line], stop: () => {} };
+  return { key, node: line };
 }
 
-/** A view with its own timers. */
-type AnimatedView = { node: Element; stop: () => void };
-
-/** How often the line takes the voice's level: 20 times a second. */
-const SAMPLE_SECONDS = 1 / 20;
-/** The level is scaled to the quietest and loudest of the last 30 samples (1.5 s), at least
- * `STRETCH_FLOOR` apart, so speech fills the line whatever the voice and the room. */
-const STRETCH_SAMPLES = 30;
-const STRETCH_FLOOR = 0.3;
-/** How fast the shown level follows the voice: quick up, slower down, as a meter. */
-const RISE = 0.45;
-const FALL = 0.12;
-/** How far a light moves toward lit or unlit each frame: the voice's quickly, the filling
- * line's slowly, so each new light fades in. */
-const VOICE_EASE = 0.35;
-const FILL_EASE = 0.08;
-
-/** Whether the person asked for less motion: lights then snap, and the writing sweep pulses in
- * place. */
-const STILL = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * A line of fine square lights, `columns` across and two rows down, each light easing toward lit
- * or unlit at `ease` a frame; only lit lights are drawn, in the canvas's own colour (its CSS
- * `color`, so a class can change it). `lit` says each frame which lights should be lit.
- */
-function lightLine(
-  columns: number,
-  ease: number,
-  lit: (step: number) => (column: number, row: number) => boolean,
-  standing = false,
-): AnimatedView {
-  const long = capsule.lightsWidth(columns);
-  const short = capsule.LINE_HEIGHT;
-  // Standing, the line runs top to bottom: its columns go down and its rows across.
-  const [width, height] = standing ? [short, long] : [long, short];
-  const { canvas, context, scale } = meterCanvas(width, height);
-  canvas.setAttribute("aria-hidden", "true");
-  const pitch = capsule.FINE_LIGHT + capsule.FINE_GAP;
-  const rows = capsule.LINE_ROWS;
-  const shown = new Array<number>(columns * rows).fill(0);
-  const paint = () => {
-    if (!context) return;
-    context.setTransform(scale, 0, 0, scale, 0, 0);
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = getComputedStyle(canvas).color;
-    for (let row = 0; row < rows; row += 1)
-      for (let column = 0; column < columns; column += 1) {
-        const alpha = shown[row * columns + column];
-        if (alpha < 0.02) continue;
-        context.globalAlpha = alpha;
-        const [x, y] = standing ? [row * pitch, column * pitch] : [column * pitch, row * pitch];
-        context.fillRect(x, y, capsule.FINE_LIGHT, capsule.FINE_LIGHT);
-      }
-    context.globalAlpha = 1;
-  };
-  const stop = frames((_time, step) => {
-    const on = lit(step);
-    const rate = STILL ? 1 : ease;
-    for (let row = 0; row < rows; row += 1)
-      for (let column = 0; column < columns; column += 1) {
-        const index = row * columns + column;
-        shown[index] += ((on(column, row) ? 1 : 0) - shown[index]) * rate;
-      }
-    paint();
-  });
-  return { node: canvas, stop };
-}
-
-/**
- * The voice as a line that grows from the middle out as loud as the voice is. The raw level moves
- * within a narrow band while someone speaks, so it is scaled between the quietest and loudest of
- * the last 1.5 s; it rises quickly and falls slowly, as a meter.
- */
-function voiceView(level: () => number, standing: boolean): AnimatedView {
-  const columns = capsule.VOICE_COLUMNS;
-  const middle = (columns - 1) / 2;
-  const follow = follower(level);
-  return lightLine(
-    columns,
-    VOICE_EASE,
-    (step) => {
-      const reach = (follow(step) * columns) / 2;
-      return (column) => Math.abs(column - middle) < reach;
-    },
-    standing,
-  );
-}
-
-/**
- * While Utter writes the words: the voice's line with one light sweeping along it and fading
- * behind, about once a second; under Reduce Motion the middle lights pulse in place.
- */
-function sweepView(standing: boolean): AnimatedView {
-  const columns = capsule.VOICE_COLUMNS;
-  const middle = (columns - 1) / 2;
-  let time = 0;
-  return lightLine(
-    columns,
-    SWEEP_EASE,
-    (step) => {
-      time += step;
-      if (STILL) {
-        const on = Math.sin(time * 3) > 0;
-        return (column) => on && Math.abs(column - middle) < 3;
-      }
-      const head = Math.floor(time * SWEEP_SPEED) % (columns + SWEEP_PAUSE);
-      return (column) => column === head;
-    },
-    standing,
-  );
-}
-
-/** The sweep's pace: lights a second, and the lights' worth of rest at the end of each pass. */
-const SWEEP_SPEED = 30;
-const SWEEP_PAUSE = 8;
-/** How quickly a swept light fades in and out, which draws its trail. */
-const SWEEP_EASE = 0.3;
-
-/** While Utter writes the words: the voice's pill with its sweeping light, no word; lying flat,
- * the note after it when there is one ("Taking longer than usual"). */
-function writingRow(key: string, note: string | null, standing: boolean): DrawnRow {
-  const sweep = sweepView(standing);
-  const line = element(
-    "span",
-    note ? "line" : "line centred",
-    sweep.node,
-    ...(note ? [element("span", "words", note)] : []),
-  );
+/** While Utter writes the words: a small ripple runs along the U's, no word; lying flat, the note after
+ * them when there is one ("Taking longer than usual"). */
+function writingRow(key: string, note: string | null): DrawnRow {
+  const line = element("span", "line trailing", ...(note ? [element("span", "words", note)] : []));
   line.setAttribute("aria-label", note ?? "Writing");
-  return { key, nodes: [line], stop: sweep.stop };
-}
-
-/**
- * Follows a voice's `level` as a meter shows it: taken 20 times a second and scaled between the
- * quietest and loudest of the last 1.5 s, rising quickly and falling slowly. Each frame, given
- * the seconds since the last, says the level to show, 0 to 1.
- */
-function follower(level: () => number): (step: number) => number {
-  const history = new Array<number>(STRETCH_SAMPLES).fill(0);
-  let since = 0;
-  let shown = 0;
-  return (step) => {
-    since += step;
-    while (since >= SAMPLE_SECONDS) {
-      since -= SAMPLE_SECONDS;
-      history.shift();
-      history.push(Math.min(Math.max(level(), 0), 1));
-    }
-    const low = Math.min(...history);
-    const span = Math.max(Math.max(...history) - low, STRETCH_FLOOR);
-    const target = (history[history.length - 1] - low) / span;
-    shown += (target - shown) * (target > shown ? RISE : FALL);
-    return shown;
-  };
-}
-
-/** A hands-free recording's line, lit from the left as the recording uses up its limit. */
-function fillView(used: () => number, standing: boolean): AnimatedView {
-  const columns = capsule.FILL_COLUMNS;
-  return lightLine(
-    columns,
-    FILL_EASE,
-    () => {
-      const lit = Math.ceil(Math.min(Math.max(used(), 0), 1) * columns);
-      return (column) => column < lit;
-    },
-    standing,
-  );
-}
-
-/** A canvas `width` × `height` points at the display's scale, for the lights. */
-function meterCanvas(width: number, height: number) {
-  const canvas = element("canvas", "wave");
-  const scale = window.devicePixelRatio || 1;
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
-  return { canvas, context: canvas.getContext("2d"), scale };
-}
-
-/** Calls `draw` with the time and the seconds since the last call, about 30 times a second. */
-function frames(draw: (time: number, step: number) => void): () => void {
-  let frame = 0;
-  let last = 0;
-  const tick = (now: number) => {
-    frame = requestAnimationFrame(tick);
-    if (now - last < 1000 / 31) return;
-    const step = last === 0 ? 1 / 30 : Math.min((now - last) / 1000, 0.1);
-    last = now;
-    draw(now / 1000, step);
-  };
-  frame = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(frame);
+  return { key, node: line };
 }
 
 /** An element with its class and children; text children are text, never markup. */

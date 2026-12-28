@@ -57,6 +57,7 @@ mod setup_actions;
 mod suggest;
 mod tray;
 mod typed;
+mod updates;
 
 use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
@@ -86,6 +87,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             note_window::note_open_on,
             note_window::note_meeting_notes,
             overlay::overlay_capsule,
+            overlay::overlay_ready,
             overlay::overlay_call_record,
             overlay::overlay_call_decline,
             overlay::overlay_dictation_finish,
@@ -94,6 +96,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             overlay::overlay_meeting_discard,
             overlay::overlay_drag,
             overlay::overlay_notice_click,
+            overlay::overlay_refusal_close,
+            overlay::overlay_refusal_fix,
             overlay::overlay_meeting_open,
         ])
         .events(collect_events![
@@ -132,6 +136,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<protocol::Recording>()
         .typ::<protocol::SettingChoices>()
         .typ::<protocol::Status>()
+        .typ::<protocol::NewVersion>()
         .typ::<utter_common::writeup::WriteUp>()
         .constant(
             "SYSTEM_MICROPHONE",
@@ -147,6 +152,10 @@ pub fn run() -> tauri::Result<()> {
 
     let specta = specta_builder();
     let builder = tauri::Builder::default()
+        // tao would register for raw keyboard input while a window of ours is in front, and
+        // Windows then seems to leave out this process's own key hook (os-integration.md,
+        // pitfall 1). Utter reads no device events. Does nothing on macOS.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         // A second launch (the Start menu, on Windows) shows the running copy's window as it was
         // left; registered first, as the plugin requires.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -277,6 +286,7 @@ pub fn run() -> tauri::Result<()> {
             call_mic::start(handle.clone());
             call_names::start(handle.clone());
             overlay::settings_changed(&handle, &settings.get());
+            updates::start(Arc::clone(&settings));
             // The `utter` command's socket, and hand edits of settings.toml.
             control::start(&handle);
             Ok(())

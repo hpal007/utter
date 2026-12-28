@@ -99,6 +99,18 @@ fn rows(state: &MenuState, version: &str) -> Vec<Row> {
         });
         rows.push(Row::Separator);
     }
+    if let Some(version) = &state.update {
+        rows.push(Row::Item {
+            id: "update".into(),
+            tint: Tint::Plain,
+            title: format!("Utter {version} is available"),
+            chip: None,
+            detail: Some("Open its download page".into()),
+            trailing: Trailing::Away,
+            closes: true,
+        });
+        rows.push(Row::Separator);
+    }
     // One row, picked to join it; hidden while a meeting records, so it never starts a second.
     if let Some(next) = state.next.as_ref().filter(|_| !state.recording) {
         rows.push(Row::Section(
@@ -400,6 +412,7 @@ mod tests {
             ask_to_record_calls: true,
             summary: MeetingSummarySource::Gemma,
             claude_signed_out: false,
+            update: None,
         }
     }
 
@@ -632,6 +645,24 @@ mod tests {
                 if title == "Claude sign-in expired"
         ));
         assert!(!ids(&rows_for(state())).contains(&"claude-login"));
+    }
+
+    #[test]
+    fn a_new_version_gets_a_row_that_opens_its_page() {
+        let rows = rows(
+            &MenuState {
+                update: Some("0.2.9".into()),
+                ..state()
+            },
+            "0.2.8",
+        );
+        assert_eq!(ids(&rows)[0], "update");
+        assert!(matches!(
+            &rows[2],
+            Row::Item { title, trailing: Trailing::Away, closes: true, .. }
+                if title == "Utter 0.2.9 is available"
+        ));
+        assert!(!ids(&rows_for(state())).contains(&"update"));
     }
 
     #[test]

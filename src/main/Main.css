@@ -698,8 +698,8 @@ kbd {
   margin: 14px 10px;
 }
 
-/* The dictation selected: a grey line with Play, Copy and Clean again, its words, then under a
-   hairline what cleanup fixed and the words as heard, with its details at the right.
+/* The dictation selected: a grey line with Play, Copy and Clean again, its words, then a line
+   that opens on what cleanup fixed and how it was made.
    The line never breaks between its words: in a narrow pane the buttons go under it. */
 .about {
   display: flex;
@@ -723,50 +723,88 @@ kbd {
   height: 34px;
 }
 
-.said-under {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px;
-  gap: 24px 36px;
-  margin-top: 8px;
-  padding-top: 20px;
-  border-top: 1px solid var(--separator);
-}
-
-.said-changes {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-.said-under h2 {
-  margin: 0 0 6px;
-  color: var(--ink);
+/* A failure or a correction by hand, under the words. */
+.said-note {
+  max-width: 640px;
+  margin: 0;
+  color: var(--ink-2);
   font-size: var(--t-ui);
-  font-weight: 500;
 }
 
-/* Beside the words each detail stands under its name; under them, next to it. */
-.said-details .facts {
-  grid-template-columns: 1fr;
-  gap: 0;
+.said-note.problem {
+  color: var(--problem);
 }
 
-.said-details .facts dt {
+.said-note .words-shown {
+  color: var(--ink);
+}
+
+/* A line that opens on what is under it: its chevron, then its words. */
+button.fold-line {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  margin-left: -8px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  box-shadow: none;
+  color: var(--ink-2);
+  font: 400 var(--t-ui) / 1.35 var(--font-ui);
+  text-align: left;
+}
+
+button.fold-line:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.fold-line .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.fold-line[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+/* Settings' Advanced, its rows named in grey. */
+.settings .fold-line {
+  margin-top: 14px;
+  color: var(--ink);
+}
+
+.settings .fold-line .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.fold-line small {
+  color: var(--ink-2);
   font-size: var(--t-small);
 }
 
-.said-details .facts dd {
-  margin-bottom: 9px;
+.said-open {
+  max-width: 640px;
+  margin-top: -8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--separator);
 }
 
-@media (max-width: 1040px) {
-  .said-under {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.said-made {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  user-select: text;
+  -webkit-user-select: text;
+}
 
-  .said-details .facts {
-    grid-template-columns: 100px minmax(0, 1fr);
-  }
+.said-made:first-child {
+  margin-top: 0;
 }
 
 /* A button with its key: outlined, 30 pt, its key in a small chip. */
@@ -788,7 +826,7 @@ button.keyed:hover {
 }
 
 
-/* A dictation's words: as typed, as heard, and what cleanup fixed, words taken out struck through in grey and words put in on green. */
+/* A dictation's words: as typed, and what cleanup fixed, words taken out struck through in grey and words put in on green. */
 .words-shown {
   margin: 0;
   font-size: var(--t-read);
@@ -797,10 +835,6 @@ button.keyed:hover {
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
-}
-
-.words-shown.heard {
-  color: var(--ink-2);
 }
 
 .words-shown.changes del {
@@ -823,29 +857,6 @@ del {
 ins {
   color: var(--ok);
   text-decoration: none;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: 100px minmax(0, 1fr);
-  gap: 7px 0;
-  margin: 0;
-  font-size: var(--t-ui);
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.facts dt {
-  color: var(--ink-2);
-}
-
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.facts .unknown {
-  color: var(--ink-2);
 }
 
 /* The keys sheet, over the page. */
@@ -922,6 +933,59 @@ ins {
   color: var(--ink);
   font-size: var(--t-ui);
   transform: translateX(-50%);
+}
+
+/* A recording that did not start: why, the button that sees to it and ✕. */
+.said-line.refused {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--page-edge));
+  padding: 8px 8px 8px 14px;
+}
+
+.said-line.refused p {
+  margin: 0;
+}
+
+.said-line.refused p span {
+  color: var(--ink-2);
+}
+
+.said-line.refused button {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-small);
+  background: var(--strong);
+  box-shadow: none;
+  color: var(--on-strong);
+  font: 500 var(--t-ui) / 1 var(--font-ui);
+}
+
+.said-line.refused button.go:hover {
+  opacity: 0.88;
+}
+
+.said-line.refused button.close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+  background: none;
+  color: var(--ink-2);
+}
+
+.said-line.refused button.close:hover {
+  background: var(--hover);
+}
+
+.said-line.refused .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .pane-head {
@@ -2078,6 +2142,11 @@ button.settings-part.on {
   gap: 3px;
 }
 
+/* A button under a row's line. */
+.settings .row .what .detail > button {
+  margin-top: 6px;
+}
+
 .settings .row .title {
   display: flex;
   align-items: center;
@@ -2738,13 +2807,6 @@ button.home-add-note {
   font-weight: 400;
   line-height: 1.6;
   letter-spacing: 0;
-}
-
-/* Cleanup changed nothing: one grey line in place of what it fixed and of Heard as. */
-.history .unchanged {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--t-small);
 }
 
 .play-bar:focus-visible {

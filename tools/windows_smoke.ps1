@@ -83,10 +83,12 @@ Utter debug --json; Must 'utter debug --json'
 # The app starts the model's helper program ahead of the first dictation.
 if (-not (Get-Process tinyasr-helper -ErrorAction SilentlyContinue)) { throw 'the speech model''s helper is not running' }
 
-Step 'The keys, pressed as a keyboard would (reported, not failed: a runner may not deliver them)'
+Step 'The keys, pressed as a keyboard would (holding Right Alt has to be heard; the rest is reported)'
 Add-Type -Namespace Win32 -Name Keys -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra);
 [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
 '@
 # Whether this session takes input at all: F7, bound to nothing, reads as down while pressed.
 $appProcess = Get-Process utter-app -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -96,6 +98,10 @@ Start-Sleep -Milliseconds 100
 $f7 = [Win32.Keys]::GetAsyncKeyState(0x76)
 [Win32.Keys]::keybd_event(0x76, 0x41, 2, [UIntPtr]::Zero)
 Write-Host "keys: an injected F7 reads as down: $(($f7 -band 0x8000) -ne 0)"
+# The window in front: the key hook once heard nothing while it was Utter's own.
+$front = [uint32]0
+[Win32.Keys]::GetWindowThreadProcessId([Win32.Keys]::GetForegroundWindow(), [ref]$front) | Out-Null
+Write-Host "keys: in front: $((Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName) (Utter's own: $($front -eq $appProcess.Id))"
 $EXTENDED = 0x1; $UP = 0x2
 function Press([byte]$Vk, [byte]$Scan, [uint32]$Flags, [int]$HoldMs) {
     [Win32.Keys]::keybd_event($Vk, $Scan, $Flags, [UIntPtr]::Zero)
@@ -110,7 +116,8 @@ Press 0xA5 0x38 $EXTENDED 1500
 Start-Sleep -Seconds 3
 $after = Get-Content $log | Select-Object -Skip $before
 $after | ForEach-Object { Write-Host "  log: $_" }
-if ($after -match 'dictation started|microphone did not start|The microphone') { Write-Host 'keys: the hold was heard' }
+$holdHeard = [bool]($after -match 'dictation started|microphone did not start|The microphone')
+if ($holdHeard) { Write-Host 'keys: the hold was heard' }
 else { Write-Host '::warning::keys: holding Right Alt left nothing in the log' }
 # `utter keys capture` records F5, then Enter keeps it.
 $capture = Start-Job -ScriptBlock { param($u) & $u keys capture 2>&1 } -ArgumentList $script:Utter
@@ -142,6 +149,52 @@ Utter config set hold 'Right Ctrl'; Must 'utter config set hold Right Ctrl'
 Utter config get hold
 Utter config set hold 'Right Alt'; Must 'utter config set hold Right Alt'
 
+# The pill at rest stays when the pointer goes over it and off again: switching its clicks once
+# hid it for good. The overlay is the app's one window that is never activated.
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Collections.Generic;
+public static class Overlay {
+    public struct Rect { public int Left, Top, Right, Bottom; }
+    delegate bool Each(IntPtr window, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    public static int Style(IntPtr window) { return GetWindowLongW(window, -20); }
+    public static IntPtr[] Of(uint process) {
+        var found = new List<IntPtr>();
+        EnumWindows((window, extra) => {
+            uint owner; GetWindowThreadProcessId(window, out owner);
+            Rect r; GetWindowRect(window, out r);
+            if (owner == process && (Style(window) & 0x08000000) != 0 && r.Right - r.Left > 300) found.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        return found.ToArray();
+    }
+}
+'@
+$overlays = @([Overlay]::Of($appProcess.Id))
+Write-Host "pill: $($overlays.Count) overlay window(s)"
+$pill = $overlays | Where-Object { [Overlay]::IsWindowVisible($_) } | Select-Object -First 1
+$pillKept = $false
+if ($pill) {
+    $at = New-Object Overlay+Rect
+    [Overlay]::GetWindowRect($pill, [ref]$at) | Out-Null
+    Write-Host "pill: window $($at.Left),$($at.Top) to $($at.Right),$($at.Bottom), style $('{0:X}' -f [Overlay]::Style($pill))"
+    $scale = ($at.Right - $at.Left) / 476
+    # On the pill (28 pt up from the window's edge, 14 pt thick), then away from it.
+    [Overlay]::SetCursorPos(($at.Left + $at.Right) / 2, $at.Bottom - 35 * $scale) | Out-Null
+    Start-Sleep -Seconds 1
+    $over = [Overlay]::Style($pill)
+    [Overlay]::SetCursorPos(10, 10) | Out-Null
+    Start-Sleep -Seconds 1
+    $taken = ($over -band 0x20) -eq 0
+    $pillKept = $taken -and [Overlay]::IsWindowVisible($pill)
+    Write-Host "pill: took the pointer: $taken; still there after it: $([Overlay]::IsWindowVisible($pill)), style $('{0:X}' -f [Overlay]::Style($pill))"
+}
+
 Write-Host '--- what the app printed to stderr'
 Get-Content $stderr -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  stderr: $_" }
 Write-Host '--- the app log since the key checks'
@@ -157,6 +210,10 @@ if ((Test-Path $cdb) -and $running) {
 } else {
     Write-Host "keys: no stacks (cdb there: $(Test-Path $cdb), app running: $([bool]$running))"
 }
+
+# Failed only here, so the log and the stacks above are there to read.
+if (-not $holdHeard) { throw 'holding Right Alt was not heard' }
+if (-not $pillKept) { throw 'the pill at rest did not show, or went when the pointer passed over it' }
 
 Step 'Stop'
 Utter stop; Must 'utter stop'

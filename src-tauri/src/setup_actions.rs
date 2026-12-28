@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 
 use utter_common::agents::{Agent, Link};
 use utter_common::protocol::{AgentLink, SettingChoices};
-use utter_common::settings::{allowed, file};
+use utter_common::settings::{Settings, allowed, file};
 use utter_engines::models;
 
 /// What each setting takes: for the two speech model settings the models offered, with the others
 /// downloaded to `models_dir` after them, else the choices the file accepts.
 pub fn setting_choices(models_dir: &Path) -> Vec<SettingChoices> {
+    let defaults = file::to_file_form(&Settings::default());
     file::config_keys()
         .map(|key| {
             let rule = allowed::allowed(&key);
@@ -26,6 +27,7 @@ pub fn setting_choices(models_dir: &Path) -> Vec<SettingChoices> {
             SettingChoices {
                 choices,
                 takes: rule.map(|rule| rule.to_string()).unwrap_or_default(),
+                default: file::form_get(&defaults, &key).cloned(),
                 key,
             }
         })
@@ -125,6 +127,12 @@ mod tests {
     fn every_setting_says_what_it_takes_and_the_models_offer_their_list() {
         let choices = setting_choices(Path::new("/no/models/here"));
         assert!(choices.iter().all(|setting| !setting.takes.is_empty()));
+        let default = |key: &str| {
+            let setting = choices.iter().find(|s| s.key == key).expect("a setting");
+            setting.default.clone()
+        };
+        assert_eq!(default("instruction_guard"), Some(true.into()));
+        assert_eq!(default("cleanup_fallback"), None);
         let model = choices.iter().find(|s| s.key == "model").expect("model");
         assert_eq!(
             model.choices.as_deref(),

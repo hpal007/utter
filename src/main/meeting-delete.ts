@@ -7,6 +7,7 @@
  */
 import { ask, type Answer } from "./ask";
 import { TRASH_NAME } from "./choices";
+import { placeMenu } from "./controls";
 import { el, icon } from "./el";
 import { focusBack } from "./focus";
 import { orUntitled } from "./meetings";
@@ -76,12 +77,9 @@ export function deleteMenu(event: MouseEvent, meeting: ToDelete, confirmed: () =
   menu.addEventListener("keydown", keys);
   document.body.append(menu);
   // At the pointer, or under the button's right end, kept inside the window.
-  const { width, height } = menu.getBoundingClientRect();
   const under = anchor?.getBoundingClientRect();
-  const x = under ? under.right - width : event.clientX;
-  const y = under ? under.bottom + 4 : event.clientY;
-  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`;
-  menu.style.top = `${Math.min(y, window.innerHeight - height - 8)}px`;
+  if (under) placeMenu(menu, under.right, under.bottom + 4, "right");
+  else placeMenu(menu, event.clientX, event.clientY);
   document.addEventListener("mousedown", away, true);
   document.addEventListener("contextmenu", away, true);
   window.addEventListener("blur", close);

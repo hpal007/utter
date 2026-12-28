@@ -23,6 +23,7 @@ import {
   type ModelSuggestion,
   type PullProgress,
   type SettingChoices_Serialize as SettingChoices,
+  type NewVersion,
 } from "../bindings";
 import { ask } from "./ask";
 import {
@@ -30,6 +31,7 @@ import {
   API_KEY,
   CALENDARS,
   LOGIN,
+  advancedLine,
   byKey,
   calendarRow,
   check,
@@ -46,12 +48,15 @@ import {
   shownGroups,
   startDelayChoices,
   suggestionLine,
+  updateLine,
   text,
   type Choice,
+  type SettingRow,
 } from "./choices";
 import type { SettingEntry } from "./cmdk";
 import { segmented } from "./controls";
 import { button as plainButton, el, fill, keepFocus, type Child } from "./el";
+import { setTip } from "./tip";
 import { keyLabel } from "./key-label";
 import { shortModel } from "./dictations";
 import { confirmDialog } from "./meeting-delete";
@@ -97,6 +102,9 @@ interface PageData {
   keySaved: boolean | null;
   /** Launch at login: `on`, `off`, `needs approval` or `unavailable`. */
   login: string;
+  /** This version and the newer one that is out (`update.status`); `null` when Utter did not
+   * say. */
+  update: NewVersion | null;
 }
 
 /** A model downloading from AI & Models' tables, how far it has come, and whether Stop was
@@ -129,7 +137,7 @@ export type SectionId = "general" | "dictation" | "writing" | "ai" | "meetings" 
 
 /** The sections in the page's order: Writing, a long list rather than settings, last. */
 const SECTIONS: Section[] = [
-  { id: "general", title: "General", purpose: "Starting Utter, how it looks, what it keeps, and where its overlay sits.", groups: ["Startup", "Appearance", "Storage", "Overlay"] },
+  { id: "general", title: "General", purpose: "Starting Utter, how it looks, what it keeps, and where its overlay sits.", groups: ["Startup", "Updates", "Appearance", "Storage", "Overlay"] },
   {
     id: "dictation",
     title: "Dictation",
@@ -208,6 +216,8 @@ export class Settings {
   private checksOpen = false;
   /** The row to scroll to and light once drawn (⌘K's pick), by its name. */
   private reveal: string | null = null;
+  /** The sections whose Advanced rows are open, until Settings is opened again. */
+  private readonly unfolded = new Set<SectionId>();
   /** The calendar whose sign-in waits for the browser (`calendar.connect`), by its provider. */
   private signingIn: string | null = null;
 
@@ -239,6 +249,7 @@ export class Settings {
     this.reveal = row;
     this.goTo = section && section !== "general" ? section : null;
     this.checksOpen = false;
+    this.unfolded.clear();
     this.message = null;
     this.toTop();
     this.root.hidden = false;
@@ -288,7 +299,7 @@ export class Settings {
       return;
     }
     this.asking = true;
-    const [checks, settings, choices, suggestion, mics, login, models, catalog, agents, calendars] = await Promise.all([
+    const [checks, settings, choices, suggestion, mics, login, models, catalog, agents, calendars, update] = await Promise.all([
       ask<Check[]>({ cmd: "doctor", args: { open: false } }),
       ask<ConfigSet[]>({ cmd: "config.get" }),
       ask<SettingChoices[]>({ cmd: "config.choices" }),
@@ -299,6 +310,7 @@ export class Settings {
       ask<ModelsCatalog>({ cmd: "models.catalog" }),
       ask<AgentLink[]>({ cmd: "agents.list" }),
       WINDOWS ? ask<CalendarAccount[]>({ cmd: "calendar.accounts" }) : Promise.resolve({ ok: true as const, data: [] as CalendarAccount[] }),
+      ask<NewVersion>({ cmd: "update.status" }),
     ]);
     const values = settings.ok ? byKey(settings.data) : new Map<string, unknown>();
     const provider = text(values.get("cloud_provider"));
@@ -321,6 +333,7 @@ export class Settings {
         agents: agents.ok ? agents.data : [],
         calendars: calendars.ok ? calendars.data : [],
         login: login.ok ? login.data.state : "unavailable",
+        update: update.ok ? update.data : null,
       };
       // What Allow said goes once that permission is granted.
       const about = this.message?.about;
@@ -592,7 +605,7 @@ export class Settings {
           { class: "settings-section", id: `settings-${section.id}`, "aria-label": section.title },
           ...(section.id === "writing"
             ? [this.behind.writing.root]
-            : [pageHead(section.title, section.purpose), el("div", { class: "settings-rows" }, ...this.rows(known, section)), ...(section.id === "ai" ? this.models(known) : [])]),
+            : [pageHead(section.title, section.purpose), el("div", { class: "settings-rows" }, ...this.rows(known, section)), ...this.advanced(known, section), ...(section.id === "ai" ? this.models(known) : [])]),
         ),
       ),
     ];
@@ -671,27 +684,12 @@ export class Settings {
     }
   }
 
-  /** A section's rows, each group's title and purpose over its own; a group with no row shown
-   * has no heading either. */
+  /** A section's rows, each group's title and purpose over its own, less those under Advanced; a
+   * group with no row left has no heading either. */
   private rows(known: PageData, section: Section): HTMLElement[] {
     const groups = shownGroups(known.settings).filter((shown) => section.groups.includes(shown.title));
     return groups.flatMap((shown) => {
-      const rows = shown.rows.flatMap((row): HTMLElement[] => {
-        if (row.key === LOGIN) return known.login === "unavailable" ? [] : [this.sayOn(this.startAtLogin(known, row.sub ?? null), LOGIN)];
-        if (row.key === AGENTS) {
-          const agents = this.agentRows(known);
-          const line = this.lineFor(AGENTS);
-          return line ? [...agents, line] : agents;
-        }
-        if (row.key === CALENDARS) {
-          const calendars = this.calendarRows(known);
-          const line = this.lineFor(CALENDARS);
-          return line ? [...calendars, line] : calendars;
-        }
-        const made = this.settingRow(known, row.key, row.label, row.sub ?? null);
-        if (row.key === "claude_plan_model") made.querySelector(".what")?.append(this.claudeFallback(known));
-        return [this.sayOn(made, row.key)];
-      });
+      const rows = shown.rows.filter((row) => !row.advanced).flatMap((row) => this.drawnRow(known, row));
       if (rows.length === 0) return [];
       const head = el(
         "div",
@@ -701,6 +699,47 @@ export class Settings {
       );
       return [head, ...rows];
     });
+  }
+
+  /** A row of a section, or the rows of one that lists several apps. */
+  private drawnRow(known: PageData, row: SettingRow): HTMLElement[] {
+    if (row.key === LOGIN) return known.login === "unavailable" ? [] : [this.sayOn(this.startAtLogin(known, row.sub ?? null), LOGIN)];
+    if (row.key === AGENTS) {
+      const agents = this.agentRows(known);
+      const line = this.lineFor(AGENTS);
+      return line ? [...agents, line] : agents;
+    }
+    if (row.key === CALENDARS) {
+      const calendars = this.calendarRows(known);
+      const line = this.lineFor(CALENDARS);
+      return line ? [...calendars, line] : calendars;
+    }
+    const made = this.settingRow(known, row.key, row.label, row.sub ?? null);
+    if (row.key === "meeting_summary" && known.settings.get(row.key) === "claude-plan") made.querySelector(".what")?.append(this.claudeFallback(known));
+    return [this.sayOn(made, row.key)];
+  }
+
+  /** A section's rarely changed settings behind one line at its end: open once pressed, when ⌘K
+   * picks one of them, or while one has something to say. Nothing for a section with none. */
+  private advanced(known: PageData, section: Section): HTMLElement[] {
+    const rows = shownGroups(known.settings)
+      .filter((group) => section.groups.includes(group.title))
+      .flatMap((group) => group.rows.filter((row) => row.advanced));
+    if (rows.length === 0) return [];
+    if (rows.some((row) => row.label === this.reveal || row.key === this.message?.row)) this.unfolded.add(section.id);
+    const open = this.unfolded.has(section.id);
+    const line = el(
+      "button",
+      { type: "button", class: "fold-line", "aria-expanded": open ? "true" : "false" },
+      glyph(FOLD),
+      el("span", {}, "Advanced ", el("small", {}, advancedLine(rows, known.settings, known.choices))),
+    );
+    line.addEventListener("click", () => {
+      if (open) this.unfolded.delete(section.id);
+      else this.unfolded.add(section.id);
+      this.draw();
+    });
+    return open ? [line, el("div", { class: "settings-rows" }, ...rows.flatMap((row) => this.drawnRow(known, row)))] : [line];
   }
 
   /** The message when it is about `place`, which then shows it, not the column's top. */
@@ -725,7 +764,7 @@ export class Settings {
     const catalog = known.catalog;
     const busy = this.pulling !== null;
     const reload = iconButton(RELOAD, this.reloading ? "Reloading the model list" : "Reload the model list", () => void this.reload());
-    reload.title = "Reload: fetch the published list and look in the models folder";
+    setTip(reload, "Reload: fetch the published list and look in the models folder");
     reload.disabled = this.reloading || busy;
     const line = this.reloading
       ? "Fetching the published list…"
@@ -789,12 +828,12 @@ export class Settings {
     const action = downloadAction(model, job?.id ?? null);
     if (action === "stop" && job) {
       const button = iconButton(STOP, `Stop downloading ${model.label}`, () => void this.stopPull(job));
-      button.title = "Stop, and delete what was downloaded";
+      setTip(button, "Stop, and delete what was downloaded");
       button.disabled = job.stopping;
       download = button;
     } else if (action === "download") {
       const button = iconButton(DOWNLOAD, `Download ${model.label}`, () => void this.pull(model));
-      button.title = model.downloadable ? `Download, ${size(model.size_mb)}` : "Not published, so it can’t be downloaded";
+      setTip(button, model.downloadable ? `Download, ${size(model.size_mb)}` : "Not published, so it can’t be downloaded");
       button.disabled = busy || !model.downloadable;
       download = button;
     }
@@ -806,7 +845,7 @@ export class Settings {
           void this.refresh();
         }),
       );
-      button.title = "Edit";
+      setTip(button, "Edit");
       button.disabled = busy;
       edit = button;
     }
@@ -814,7 +853,7 @@ export class Settings {
     if (model.installed) {
       const button = iconButton(TRASH, `Delete ${model.label}`, () => (added ? this.forget(model) : this.remove(model)));
       const kept = added ? (row.inUse ? row.kept : null) : row.kept;
-      button.title = kept ?? "Delete";
+      setTip(button, kept ?? "Delete");
       button.disabled = busy || kept !== null;
       remove = button;
     }
@@ -927,6 +966,13 @@ export class Settings {
     );
   }
 
+  /** Opens the newer version's page in the browser; why not, when it did not, under the row. */
+  private async openUpdate() {
+    const answer = await ask<null>({ cmd: "update.open" });
+    this.message = answer.ok ? null : { text: answer.error, problem: true, row: "check_for_updates" };
+    this.draw();
+  }
+
   /** One setting with its control: a switch for on and off, segments or a list for its choices,
    * or a field for a value typed. */
   private settingRow(known: PageData, key: string, label: string, sub: string | null): HTMLElement {
@@ -948,6 +994,15 @@ export class Settings {
       }
       case API_KEY:
         return this.keyRow(known, label);
+      case "check_for_updates": {
+        const on = value === true;
+        const row = setting(label, updateLine(known.update) ?? sub, toggle(label, on, (to) => void this.set(key, to ? "on" : "off")));
+        if (known.update?.available) {
+          const get = plainButton("Open download page", () => void this.openUpdate());
+          row.querySelector(".what")?.append(el("div", { class: "detail" }, get));
+        }
+        return row;
+      }
       case "start_delay_ms": {
         const ms = typeof value === "number" ? value : 0;
         return setting(label, sub, picker(label, startDelayChoices(ms), String(ms), (picked) => void this.set(key, picked)));
@@ -1069,7 +1124,7 @@ export class Settings {
     );
   }
 
-  /** The line under the Claude plan model: Gemma 4 E4B writes the summary when Claude cannot
+  /** The line under the summary model while Claude writes them: Gemma 4 E4B writes the summary when Claude cannot
    * be reached; when Gemma is not on this computer, that it is not, with Download. */
   private claudeFallback(known: PageData): HTMLElement {
     const gemma = known.models.find((model) => model.purpose === "meeting summary");
@@ -1081,7 +1136,7 @@ export class Settings {
       return line;
     }
     const download = el("button", { type: "button", class: "inline-link" }, `Download it (${size(gemma.size_mb)})`) as HTMLButtonElement;
-    download.addEventListener("click", () => void this.pull(gemma, "claude_plan_model"));
+    download.addEventListener("click", () => void this.pull(gemma, "meeting_summary"));
     download.disabled = this.pulling !== null;
     line.append(` It isn’t on ${THIS_COMPUTER.replace("This", "this")} yet, so for now there would be no summary. `, download);
     return line;
@@ -1228,6 +1283,7 @@ const SVG = "http://www.w3.org/2000/svg";
 /** A cross (icons on a 24-unit grid). */
 /** A chevron pointing down: a list's, and the checks' while folded. */
 const CHEVRON = "M6 9l6 6 6-6";
+const FOLD = "M9 6l6 6-6 6";
 /** The models' icon buttons: download, stop (a square), edit, delete, and the list's reload. */
 const DOWNLOAD = "M12 4v11M7 10l5 5 5-5M5 20h14";
 const STOP = "M7 7h10v10H7z";

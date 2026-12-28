@@ -11,6 +11,7 @@ pub mod helper;
 pub mod models;
 pub mod process_tree;
 pub mod qwen_words;
+pub mod release;
 pub mod summary_model;
 pub mod vad;
 

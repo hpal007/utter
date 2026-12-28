@@ -10,6 +10,7 @@ import { listen } from "@tauri-apps/api/event";
 import { followTheme } from "../overlay/look";
 import { CommandK } from "./cmdk";
 import { el, fill, icon } from "./el";
+import { followTips, tip } from "./tip";
 import { HistoryPage } from "./history";
 import { everyPage, KeysSheet, typing } from "./keys";
 import { MeetingPage } from "./meeting";
@@ -134,7 +135,7 @@ const tabs = pages.map((page, index) => {
   const tab = el(
     "button",
     // The tab's key on hover: ⌘1 for Dictation, ⌘2 for Meetings (Ctrl on Windows).
-    { type: "button", class: "top-tab", role: "tab", title: `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+"}${index + 1}` },
+    { type: "button", class: "top-tab", role: "tab", ...tip(TABS[page.title.toLowerCase()] ?? page.title, `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+"}${index + 1}`) },
     TABS[page.title.toLowerCase()] ?? page.title,
     el("span", { class: "top-tab-badge" }),
   );
@@ -161,7 +162,7 @@ const settingsButton = iconButton("Settings", GEAR, () => (settings.open ? setti
 /** Search at the top bar's right end, which opens ⌘K. */
 const searchButton = el(
   "button",
-  { type: "button", class: "top-search", "aria-label": "Search", title: `Search (${navigator.userAgent.includes("Mac") ? "⌘K" : "Ctrl+K"})` },
+  { type: "button", class: "top-search", "aria-label": "Search", ...tip("Search everything", navigator.userAgent.includes("Mac") ? "⌘K" : "Ctrl+K") },
   icon(SEARCH),
   el("span", { class: "grow" }, "Search"),
   el("kbd", {}, navigator.userAgent.includes("Mac") ? "⌘K" : "Ctrl K"),
@@ -199,7 +200,7 @@ fill(
 
 /** A plain icon button for the chrome, labelled for screen readers. */
 function iconButton(label: string, paths: string[], act: () => void): HTMLButtonElement {
-  const made = el("button", { type: "button", class: "chrome-button", "aria-label": label, title: label }, icon(paths));
+  const made = el("button", { type: "button", class: "chrome-button", "aria-label": label, ...tip(label) }, icon(paths));
   made.addEventListener("click", act);
   return made;
 }
@@ -337,6 +338,7 @@ window.addEventListener("focus", () => {
   settings.focused();
 });
 
+followTips();
 if (asked === "setup") settings.show();
 if (writingAsked(asked)) settings.show("writing");
 const askedSettings = settingsAsked(asked);

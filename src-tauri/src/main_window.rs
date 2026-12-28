@@ -45,6 +45,19 @@ const SETTINGS_PAGE: &str = "setup:";
 /// A meeting's write-up as a page: `meeting:` and its id (the note pop-up's Open ↗).
 const MEETING_PAGE: &str = "meeting:";
 
+/// Keeps Alt pressed alone from freezing `window` in menu mode, set on the thread that owns it.
+#[cfg(windows)]
+pub fn ignore_lone_alt<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    let own = window.clone();
+    let asked = window.run_on_main_thread(move || match own.hwnd() {
+        Ok(hwnd) => utter_platform::window::ignore_lone_alt(hwnd.0 as isize),
+        Err(error) => tracing::warn!(%error, "the window has no handle"),
+    });
+    if let Err(error) = asked {
+        tracing::warn!(%error, "Alt pressed alone still opens the window's menu mode");
+    }
+}
+
 /// Whether `page` is one the window opens on: one of [`PAGES`], or [`MEETING_PAGE`] with an id of
 /// letters, digits and dashes, as a meeting's id is (`2026-09-19T13-12-48Z-10EF`).
 fn known_page(page: &str) -> bool {
@@ -224,6 +237,8 @@ pub fn open_on(app: &AppHandle, page: &str) {
             if let Err(error) = window.set_background_color(Some(background)) {
                 tracing::warn!(%error, "the window's ground not set");
             }
+            #[cfg(windows)]
+            ignore_lone_alt(&window);
             let _ = window.show();
             #[cfg(target_os = "macos")]
             let app = app.clone();

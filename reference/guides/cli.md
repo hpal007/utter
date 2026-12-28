@@ -23,10 +23,14 @@ The app:
   Shortcuts are written as key names.
 - One command talks to the running process over a local socket. Plain text by
   default, `--json` for scripts.
-- The overlay is hidden while nothing goes on.
+- The overlay rests as a small pill of tiny U's while nothing goes on;
+  `resting_pill = false` hides it instead.
 - `dictation_sounds` (on by default) plays a short sound once the microphone
   listens and another once it has closed. A dictation thrown away plays no
   second sound.
+- `check_for_updates` (on by default) asks GitHub at launch and once a day
+  whether a newer release is out; the menu bar and Settings then say so.
+  Nothing is downloaded, and the request carries nothing of yours.
 - `ask_to_record_calls` (on by default) offers a call for recording on the
   overlay when a call app or a browser meeting room takes the microphone. On
   Windows a browser meeting is found by its window's title, so only Google
@@ -177,7 +181,7 @@ The requests, by area (`utter_common::protocol::Command`):
 
 | Area | Requests |
 |---|---|
-| The app | `status`, `stop`, `hello`, `config.set`, `config.get` (every setting, each shortcut as the key in effect, for the window), `config.choices` (what each takes, for the window), `config.replace`, `login.status`, `login.set`, `claude.login` (Terminal, or a console window on Windows, opened on `claude auth login`, for summaries on the Claude plan once its sign-in expired), `window.open {page}` (the window on a page, or the debug window; a page it does not have is refused), `agents.list`, `agents.connect` (Claude Code and Claude Desktop through `utter mcp`) |
+| The app | `status`, `stop`, `hello`, `config.set`, `config.get` (every setting, each shortcut as the key in effect, for the window), `config.choices` (what each takes and its default, for the window), `config.replace`, `login.status`, `login.set`, `update.status` and `update.open` (the newer release and its page, for the window), `claude.login` (Terminal, or a console window on Windows, opened on `claude auth login`, for summaries on the Claude plan once its sign-in expired), `window.open {page}` (the window on a page, or the debug window; a page it does not have is refused), `agents.list`, `agents.connect` (Claude Code and Claude Desktop through `utter mcp`) |
 | Day notes | `note.get {date?}` and `note.add {text, date?}` (`today`, `yesterday` or `YYYY-MM-DD`; today when none; a `DayNote {date, today, text}`), `note.set {date, text, was}` (the whole note, typed over it as it `was`: a line added since is kept under it; empty deletes its file), `note.open` (the pop-up on today's note) |
 | Settings | `mics`, `keys.capture`, `models.list`, `models.pull` (progress `{done_mb,total_mb}` every 250 ms; `utter` going away cancels it, keeping the partial file to resume; with `onboarding` it goes on and the model is put in use once it is in), `models.stop {id}` (Settings' Stop: ends that pull and deletes what it downloaded), `models.rm`, `models.cloud`, `models.suggest` (the speech model to start with, `{id,label,why}`, and the recommended cleanup model's id, `cleanup`), `doctor {open, only}` (`only`: that check's permission alone), `key.set`, `key.rm`, `key.status` (whether one is saved; never the key), `calendar.accounts`, `calendar.connect {provider}` and `calendar.disconnect {provider}` (Windows: Google Calendar and Outlook signed in to in the browser, answered once it comes back; disconnect also stops a sign-in waiting) |
 | History | `history.list`, `show`, `rm`, `clear`, `export`, `retry`, `clean_again`, `audio`, `copy` |
@@ -363,7 +367,7 @@ Dictation's notices name the command that fixes them (`utter models pull
   `capsule.ts` and its test ([frontend.md](frontend.md)). The window recipe is
   in [tauri.md](tauri.md) ("The recording overlay").
 - It is a status line only, or the meter's small pill while a dictation
-  records and finishes, and hidden while nothing goes on. Whether Utter is
+  records and finishes, and a row of tiny U's, or hidden, while nothing goes on. Whether Utter is
   ready, loading, paused or has a problem is `readiness.rs`, which the menu
   bar's first line reads.
 - It lets clicks through except on a call's offer and a stopped meeting's

@@ -221,18 +221,6 @@ pub fn recording_limit_minutes(stored: u32) -> u32 {
     }
 }
 
-/// The seconds left (rounded up, never below zero) once 30 or fewer remain, for the overlay's
-/// countdown; `None` before then.
-pub fn remaining_seconds(limit_seconds: f64, elapsed: f64) -> Option<u32> {
-    let remaining = (limit_seconds - elapsed).ceil();
-    (remaining <= 30.0).then(|| remaining.max(0.0) as u32)
-}
-
-/// The countdown as the overlay shows it, e.g. "0:27".
-pub fn countdown_text(seconds: u32) -> String {
-    format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,17 +333,10 @@ mod tests {
     }
 
     #[test]
-    fn limits_and_countdown() {
+    fn limits_and_delays() {
         assert_eq!(recording_limit_minutes(0), 5);
         assert_eq!(recording_limit_minutes(10), 10);
         assert_eq!(recording_limit_minutes(3), 5);
-        assert_eq!(remaining_seconds(300.0, 200.0), None);
-        assert_eq!(remaining_seconds(300.0, 269.5), None);
-        assert_eq!(remaining_seconds(300.0, 270.0), Some(30));
-        assert_eq!(remaining_seconds(300.0, 272.4), Some(28));
-        assert_eq!(remaining_seconds(300.0, 301.0), Some(0));
-        assert_eq!(countdown_text(27), "0:27");
-        assert_eq!(countdown_text(60), "1:00");
         assert_eq!(clamp_start_delay(0), 0);
         assert_eq!(clamp_start_delay(130), 125);
         assert_eq!(clamp_start_delay(900), 500);

@@ -1,5 +1,4 @@
-//! The time the recording capsule shows: how long the recording has run, or what is left before
-//! the cap.
+//! The time the recording capsule shows: how long the recording has run.
 
 /// `seconds` as minutes and seconds, "0:07" or "12:05"; past an hour, "1:02:03". Never
 /// negative.

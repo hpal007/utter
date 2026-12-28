@@ -9,7 +9,7 @@ use crate::dictionary::DictionaryStore;
 use crate::history::{self, History};
 use crate::learning::{Learning, Pasted};
 use crate::notices;
-use crate::overlay::{self, ListeningStatus, NoticeKind, OverlayState};
+use crate::overlay::{self, NoticeKind, OverlayState};
 use crate::session::{ActiveRecording, DictationAction, SessionInputs, ShortcutSession};
 use crate::settings::{Settings, SettingsExt, SettingsStore};
 use std::cell::RefCell;
@@ -47,7 +47,7 @@ use utter_core::shortcuts::matcher::ShortcutEvent;
 use utter_core::shortcuts::session::{self as shortcut_session, Mode};
 use utter_core::style::{structured_output, style_resolution};
 use utter_engines::{asr, models};
-use utter_platform::audio::{self, AudioChunk, LevelTap, MicCapture, Microphone};
+use utter_platform::audio::{self, AudioChunk, LevelTap, MicCapture, Microphone, ReadyMic};
 use utter_platform::context::{App, Target};
 use utter_platform::delivery;
 use utter_platform::hotkey;
@@ -93,7 +93,8 @@ pub enum Command {
     Finish,
     /// ✕ on a hands-free dictation, or ⌥⎋: throw it away.
     Throw,
-    /// The chosen model or language changed, or a model was installed or removed: swap the
+    /// The chosen model, language, microphone or sounds changed, or a model was installed or
+    /// removed: open the microphone and output the next dictation needs (Windows), and swap the
     /// loaded model for the one a dictation now needs.
     ModelChanged,
     /// Clean Again or Retry on a History row, run between dictations. The reply carries the
@@ -255,6 +256,7 @@ impl Dictation {
             deferred: Vec::new(),
             turns: RedoTurns::default(),
             sounds: Sounds::start(),
+            ready_mic: ReadyMic::new(),
             key_at: None,
             last_load: None,
         };
@@ -389,13 +391,7 @@ struct Meter {
 
 impl Meter {
     /// Starts the meter thread for a recording begun at `started`.
-    fn start(
-        app: AppHandle,
-        tap: LevelTap,
-        started: Instant,
-        limit: Duration,
-        hands_free: bool,
-    ) -> Self {
+    fn start(app: AppHandle, tap: LevelTap, started: Instant, hands_free: bool) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let hands_free = Arc::new(AtomicBool::new(hands_free));
         let (stopped, is_hands_free) = (Arc::clone(&stop), Arc::clone(&hands_free));
@@ -406,15 +402,9 @@ impl Meter {
                 while !stopped.load(Ordering::Acquire) {
                     let shown = level.normalized_level(tap.rms());
                     let elapsed = started.elapsed().as_secs_f64();
-                    let status = ListeningStatus {
-                        remaining: shortcut_session::remaining_seconds(
-                            limit.as_secs_f64(),
-                            elapsed,
-                        ),
-                        limit: limit.as_secs_f64(),
-                        hands_free: is_hands_free.load(Ordering::Relaxed),
-                    };
-                    overlay::set_listening(&app, OverlayState::listening(shown, elapsed, status));
+                    let hands_free = is_hands_free.load(Ordering::Relaxed);
+                    let state = OverlayState::listening(shown, elapsed, hands_free);
+                    overlay::set_listening(&app, state);
                     std::thread::sleep(LEVEL_INTERVAL);
                 }
             })
@@ -496,6 +486,8 @@ struct Worker {
     turns: RedoTurns,
     /// Plays the start and stop sounds.
     sounds: Sounds,
+    /// On Windows, the microphone kept open, not listening, for the next dictation.
+    ready_mic: ReadyMic,
     /// When the key event being handled arrived, so a release is timed from the key and not from
     /// when this thread got to it.
     key_at: Option<Instant>,
@@ -1154,6 +1146,7 @@ impl Worker {
         if let Some(capture) = recording.capture.take() {
             std::thread::spawn(move || capture.stop());
         }
+        self.get_audio_ready();
         recording.meeting.end();
         overlay::set(&self.app, OverlayState::Hidden);
         self.learning.set_busy(false);
@@ -1207,7 +1200,15 @@ impl Worker {
             }
         }
 
-        let (capture, chunks) = match MicCapture::start(settings.microphone()) {
+        // At once, since a microphone can take a while to open; the sound says when it listens.
+        let hands_free = mode == Mode::Toggle || locked;
+        overlay::set(&self.app, OverlayState::listening(0.0, 0.0, hands_free));
+        let opened = if cfg!(windows) {
+            self.ready_mic.start(settings.microphone())
+        } else {
+            MicCapture::start(settings.microphone())
+        };
+        let (capture, chunks) = match opened {
             Ok(started) => started,
             Err(error) => {
                 tracing::error!(%error, "microphone did not start");
@@ -1230,27 +1231,15 @@ impl Worker {
                 settings.recording_limit_minutes,
             )) * 60,
         );
-        let hands_free = mode == Mode::Toggle || locked;
-        let status = ListeningStatus {
-            remaining: None,
-            limit: limit.as_secs_f64(),
-            hands_free,
-        };
-        overlay::set(&self.app, OverlayState::listening(0.0, 0.0, status));
         let started = Instant::now();
-        let meter = Meter::start(
-            self.app.clone(),
-            capture.level_tap(),
-            started,
-            limit,
-            hands_free,
-        );
+        let meter = Meter::start(self.app.clone(), capture.level_tap(), started, hands_free);
 
         let loaded_now = self.loaded.as_ref().is_none_or(|l| l.id != spec.id);
         if loaded_now && let Err(error) = self.load(spec) {
             // The cause goes to the log; the notice says what to do. The microphone and the
             // meter stop as they are dropped here.
             tracing::warn!(%error, "speech model not loaded");
+            self.get_audio_ready();
             self.problem_fixed_in(
                 "The speech model could not be loaded",
                 "Try it again, or pick another. Click to open Settings.",
@@ -1405,6 +1394,7 @@ impl Worker {
     /// At launch, before any key is read: loads the dictation speech model, then starts the
     /// cleanup helper, so the first dictation waits for neither.
     fn warm_at_launch(&mut self) {
+        self.get_audio_ready();
         let settings = self.settings.get();
         if let Some(spec) = self.wanted_model(&settings) {
             tracing::info!(model = spec.id, "speech model loading at launch");
@@ -1413,9 +1403,27 @@ impl Worker {
         self.cleanup.prewarm(&settings);
     }
 
+    /// On Windows, opens the microphone and the sound output for the next dictation, listening to
+    /// nothing: each takes Windows up to a second or more, and an open one starts at once. Only
+    /// once a dictation could start: a model is there and the microphone is allowed.
+    fn get_audio_ready(&self) {
+        let settings = self.settings.get();
+        if !cfg!(windows)
+            || self.wanted_model(&settings).is_none()
+            || permissions::status(PermissionKind::Microphone) != Permission::Granted
+        {
+            return;
+        }
+        self.ready_mic.get_ready(settings.microphone());
+        if settings.dictation_sounds {
+            self.sounds.get_ready();
+        }
+    }
+
     /// Drops the loaded model unless it is still the one a dictation needs and still on disk,
     /// and loads the one it needs now, so the next dictation does not wait for the load.
     fn model_changed(&mut self) {
+        self.get_audio_ready();
         self.unload_unless_chosen();
         if self.loaded.is_some() {
             return;
@@ -1681,6 +1689,7 @@ impl Worker {
         {
             tracing::warn!("the microphone did not stop cleanly");
         }
+        self.get_audio_ready();
         // Only once the microphone is closed, so the dictation does not hear it.
         if recording.settings.dictation_sounds {
             self.sounds.play(Sound::Stop);

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How Utter becomes a signed macOS `.app` and a Windows installer on the developer's own machines, with the `llama-server` helper and native libraries inside, so that OS permissions survive rebuilds. The Mac builds locally; the Windows installer is built, installed and tried by CI and published as the `windows-test` pre-release; there is no update infrastructure. Keys were checked in [`tauri-utils/src/config.rs`](../vendor/tauri/tauri/crates/tauri-utils/src/config.rs) or the linked doc. `tauri-bundler` is not vendored, so what it does to copied files (signing order, rpaths) is **unverified** and has a check instead.
+How Utter becomes a signed macOS `.app` and a Windows installer on the developer's own machines, with the `llama-server` helper and native libraries inside, so that OS permissions survive rebuilds. The Mac builds locally; the Windows installer is built, installed and tried by CI and published as the `windows-test` pre-release; the app says when a newer release is out but does not update itself ([below](#publishing-a-version)). Keys were checked in [`tauri-utils/src/config.rs`](../vendor/tauri/tauri/crates/tauri-utils/src/config.rs) or the linked doc. `tauri-bundler` is not vendored, so what it does to copied files (signing order, rpaths) is **unverified** and has a check instead.
 
 ## Pinned versions
 
@@ -57,6 +57,19 @@ After a build, search the app's bytes for the builder's email and home folder (`
 - Gatekeeper blocks the first launch until the person clicks Open Anyway ([README](../../README.md#install-on-macos)).
 - The hardened runtime is off (`HARDENED = false`). It loads only libraries signed by the program's own Apple team, and this certificate has none: `llama-server` stopped at start with "not valid for use in process".
 - Later: a Developer ID (`make dmg CODESIGN_IDENTITY="Developer ID Application: …" HARDENED=true`) and notarisation remove the block.
+
+## Publishing a version
+
+While `check_for_updates` is on, the app asks GitHub for the newest full release at launch and once a day ([`release.rs`](../../crates/utter-engines/src/release.rs), [`updates.rs`](../../src-tauri/src/updates.rs)). The tray's menu and Settings ▸ General show a version newer than the one running and open its page. It ignores pre-releases, so `windows-test` never sets it off, and a release with no download for that OS.
+
+One release holds both downloads, built from the same commit, so both have its version:
+
+1. Push the commit to `main` and let the Windows workflow pass. Its `windows-test` pre-release then has the installer.
+2. On the Mac, `make dmg` at the same commit.
+3. `gh release download windows-test --pattern '*-setup.exe'`, and check that its version is the `.dmg`'s.
+4. `gh release create v<version> Utter_<version>_aarch64.dmg Utter_<version>_x64-setup.exe --target <commit>`
+
+The tag is `v` and the version, and the files keep the endings `_aarch64.dmg` and `_x64-setup.exe`: the app looks for them. The version counts commits, so it only grows while the history is only added to.
 
 ## The helpers
 

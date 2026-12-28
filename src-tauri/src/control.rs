@@ -217,6 +217,8 @@ pub(crate) fn answer(app: &AppHandle, command: Command, progress: &mut Progress<
             }
             Reply::done(login_state(item))
         })),
+        Command::UpdateStatus => Reply::done(crate::updates::status(&store.get())).into(),
+        Command::UpdateOpen => to_answer(crate::updates::open(&store.get()).map(Reply::done)),
         Command::Status => Reply::done(status(app)).into(),
         Command::ConfigChoices => Reply::done(crate::setup_actions::setting_choices(
             &app.state::<Arc<Models>>().dir,
@@ -1579,10 +1581,14 @@ fn validate(
 }
 
 /// Applies a saved change beyond the file: tells dictation of a new model or language (English
-/// may run on a different model), starts or stops the cleanup helper ([`helper_change`]), rebinds
+/// may run on a different model) or of another microphone to have ready, starts or stops the cleanup helper ([`helper_change`]), rebinds
 /// the shortcuts, and sweeps old dictations after a shorter retention.
 fn apply_side_effects(app: &AppHandle, old: &Settings, saved: &Settings) {
-    if old.model != saved.model || old.language != saved.language {
+    if old.model != saved.model
+        || old.language != saved.language
+        || old.microphone != saved.microphone
+        || old.dictation_sounds != saved.dictation_sounds
+    {
         app.state::<Dictation>()
             .send(dictation::Command::ModelChanged);
     }

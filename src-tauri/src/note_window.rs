@@ -205,6 +205,8 @@ fn build(app: &AppHandle, date: Option<&str>) -> tauri::Result<tauri::WebviewWin
         };
         builder.build()?
     };
+    #[cfg(windows)]
+    crate::main_window::ignore_lone_alt(&window);
     // Over another app's full-screen space too, as ⌥S is pressed there.
     #[cfg(target_os = "macos")]
     utter_platform::window::show_over_full_screen(window.ns_window()?);

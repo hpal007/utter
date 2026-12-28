@@ -47,6 +47,8 @@ export const commands = {
 	 * the window kept on screen: its size, corner radius and `margin` from the window's edges.
 	 */
 	overlayCapsule: (width: number | null, height: number | null, radius: number | null, margin: number | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_capsule", { width, height, radius, margin }, options)),
+	/** The page is listening: it gets what rests now, sent before it could hear it. */
+	overlayReady: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_ready", undefined, options)),
 	/** A click on Record in a call's offer. */
 	overlayCallRecord: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_call_record", undefined, options)),
 	/** A click on the cross in a call's offer: declines the call. */
@@ -67,6 +69,13 @@ export const commands = {
 	overlayDrag: (options?: InvokeOptions) => typedError<boolean, string>(__TAURI_INVOKE("overlay_drag", undefined, options)),
 	/** A click on a notice: hides it, and opens the page that fixes it when it names one. */
 	overlayNoticeClick: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_notice_click", undefined, options)),
+	/** A click on ✕ in a meeting's refusal. */
+	overlayRefusalClose: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_refusal_close", undefined, options)),
+	/**
+	 * A click on the button in a meeting's refusal: the OS's microphone page, after which the call is
+	 * offered again, or another try.
+	 */
+	overlayRefusalFix: (fix: Fix, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_refusal_fix", { fix }, options)),
 	/** A click on the meeting's pill: the live transcript. */
 	overlayMeetingOpen: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_meeting_open", undefined, options)),
 };
@@ -501,6 +510,10 @@ export type Command_Deserialize =
 { cmd: "login.set"; args: {
 	on: boolean,
 } } | 
+/**  This version, and the newer one that is out ([`NewVersion`]); GitHub is not asked now. */
+{ cmd: "update.status" } | 
+/**  Opens the newer version's page in the browser. */
+{ cmd: "update.open" } | 
 /**  The dictations `query` finds, newest first, at most `limit` (the app's History rows). */
 { cmd: "history.list"; args: {
 	query: string,
@@ -971,6 +984,10 @@ export type Command_Serialize =
 { cmd: "login.set"; args: {
 	on: boolean,
 } } | 
+/**  This version, and the newer one that is out ([`NewVersion`]); GitHub is not asked now. */
+{ cmd: "update.status" } | 
+/**  Opens the newer version's page in the browser. */
+{ cmd: "update.open" } | 
 /**  The dictations `query` finds, newest first, at most `limit` (the app's History rows). */
 { cmd: "history.list"; args: {
 	query: string,
@@ -1414,6 +1431,13 @@ export type ErrorKind =
 "bad_request" | 
 /**  The app refused or could not do it. */
 "failed";
+
+/**  What sees to a refusal, where one button does. */
+export type Fix = 
+/**  Turning the microphone on for Utter, on the OS's own page. */
+"allowMicrophone" | 
+/**  Asking again, once what was in the way is gone. */
+"tryAgain";
 
 /**  A meeting folder, as `folders.list` answers. */
 export type Folder = {
@@ -2159,6 +2183,25 @@ export type ModelsCatalog_Serialize = {
 	prompts: ModelChoice[],
 };
 
+/**  Whether a new version of Utter is out, as `update.status` answers. */
+export type NewVersion = NewVersion_Serialize | NewVersion_Deserialize;
+
+/**  Whether a new version of Utter is out, as `update.status` answers. */
+export type NewVersion_Deserialize = {
+	/**  The version running, `0.2.722`. */
+	version: string,
+	/**  The newer one that is out, when the last check found one. */
+	available?: string | null,
+};
+
+/**  Whether a new version of Utter is out, as `update.status` answers. */
+export type NewVersion_Serialize = {
+	/**  The version running, `0.2.722`. */
+	version: string,
+	/**  The newer one that is out, when the last check found one. */
+	available: string | null,
+};
+
 /**
  *  A note: when it was written (`None` before the call), its text, and the text as filled in
  *  from the call.
@@ -2228,13 +2271,15 @@ export type OverlayState = OverlayState_Serialize | OverlayState_Deserialize;
 /**  What the overlay shows. */
 export type OverlayState_Deserialize = { phase: "hidden" } | 
 /**
- *  `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07", or, in its
- *  last 30 s, the time left before the recording limit (`countdown`); `seconds` is how long
- *  it has run in whole seconds and `used` how much of the limit that is, 0.0..=1.0;
- *  `hands_free` when no key is held for it (the Toggle key, or a double tap), so the pill
- *  offers ✕ and the seconds, which type it.
+ *  Nothing goes on: a small pill of tiny U's. With the pointer on it (`pointed`) it says the key
+ *  that dictates, held (`hold`) or pressed; `None` with neither set or for a key with no name.
  */
-{ phase: "listening"; level: number | null; clock: string; countdown: boolean; seconds: number; used: number | null; hands_free: boolean } | 
+{ phase: "resting"; key?: string | null; hold: boolean; pointed: boolean } | 
+/**
+ *  `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07"; `hands_free` when
+ *  no key is held for it (the Toggle key, or a double tap), so the pill offers ✕ and ✓.
+ */
+{ phase: "listening"; level: number | null; clock: string; hands_free: boolean } | 
 /**  `note` says a slow cleanup is still going. */
 { phase: "transcribing"; note?: string | null } | 
 /**
@@ -2244,6 +2289,11 @@ export type OverlayState_Deserialize = { phase: "hidden" } |
 { phase: "notice"; kind: NoticeKind; headline: string; detail: string; opens?: string | null } | 
 /**  A call was noticed: Record, a cross and a ring that runs out in [`CALL_OFFER_TIME`]. */
 { phase: "callOffer"; name: string } | 
+/**
+ *  A meeting did not start: `why`, a cross and the button that sees to it. Up until it is
+ *  pressed, a meeting records, or the call ends ([`meeting_refused`]).
+ */
+{ phase: "meetingRefused"; why: string; fix: Fix } | 
 /**
  *  A meeting records: how long, "12:04", and each side's level, 0.0..=1.0, you (the
  *  microphone) and them (the call). Shown whenever nothing else is; a click on it opens the
@@ -2259,13 +2309,15 @@ export type OverlayState_Deserialize = { phase: "hidden" } |
 /**  What the overlay shows. */
 export type OverlayState_Serialize = { phase: "hidden" } | 
 /**
- *  `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07", or, in its
- *  last 30 s, the time left before the recording limit (`countdown`); `seconds` is how long
- *  it has run in whole seconds and `used` how much of the limit that is, 0.0..=1.0;
- *  `hands_free` when no key is held for it (the Toggle key, or a double tap), so the pill
- *  offers ✕ and the seconds, which type it.
+ *  Nothing goes on: a small pill of tiny U's. With the pointer on it (`pointed`) it says the key
+ *  that dictates, held (`hold`) or pressed; `None` with neither set or for a key with no name.
  */
-{ phase: "listening"; level: number | null; clock: string; countdown: boolean; seconds: number; used: number | null; hands_free: boolean } | 
+{ phase: "resting"; key: string | null; hold: boolean; pointed: boolean } | 
+/**
+ *  `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07"; `hands_free` when
+ *  no key is held for it (the Toggle key, or a double tap), so the pill offers ✕ and ✓.
+ */
+{ phase: "listening"; level: number | null; clock: string; hands_free: boolean } | 
 /**  `note` says a slow cleanup is still going. */
 { phase: "transcribing"; note: string | null } | 
 /**
@@ -2275,6 +2327,11 @@ export type OverlayState_Serialize = { phase: "hidden" } |
 { phase: "notice"; kind: NoticeKind; headline: string; detail: string; opens: string | null } | 
 /**  A call was noticed: Record, a cross and a ring that runs out in [`CALL_OFFER_TIME`]. */
 { phase: "callOffer"; name: string } | 
+/**
+ *  A meeting did not start: `why`, a cross and the button that sees to it. Up until it is
+ *  pressed, a meeting records, or the call ends ([`meeting_refused`]).
+ */
+{ phase: "meetingRefused"; why: string; fix: Fix } | 
 /**
  *  A meeting records: how long, "12:04", and each side's level, 0.0..=1.0, you (the
  *  microphone) and them (the call). Shown whenever nothing else is; a click on it opens the
@@ -2337,6 +2394,8 @@ export type Reply_Deserialize = {
 	data?: unknown | null,
 	kind?: ErrorKind | null,
 	error?: string | null,
+	/**  What sees to the error, for the window's button; most have none. */
+	fix?: Fix | null,
 	/**
 	 *  The app's socket token, added by the socket as the reply is sent; `utter` ignores
 	 *  replies without it.
@@ -2354,6 +2413,8 @@ export type Reply_Serialize = {
 	data?: unknown,
 	kind?: ErrorKind,
 	error?: string,
+	/**  What sees to the error, for the window's button; most have none. */
+	fix?: Fix,
 	/**
 	 *  The app's socket token, added by the socket as the reply is sent; `utter` ignores
 	 *  replies without it.
@@ -2374,6 +2435,8 @@ export type SettingChoices_Deserialize = {
 	choices?: string[] | null,
 	/**  What it takes, as `utter config set` prints it: `on | off`, `fast | accurate`. */
 	takes: string,
+	/**  Its value until it is changed, as `config.get` answers it; `None` for one left empty. */
+	default?: unknown | null,
 };
 
 /**  What a setting takes, as `config.choices` answers. */
@@ -2386,6 +2449,8 @@ export type SettingChoices_Serialize = {
 	choices: string[] | null,
 	/**  What it takes, as `utter config set` prints it: `on | off`, `fast | accurate`. */
 	takes: string,
+	/**  Its value until it is changed, as `config.get` answers it; `None` for one left empty. */
+	default: unknown | null,
 };
 
 /**  One snippet on the Writing page. */

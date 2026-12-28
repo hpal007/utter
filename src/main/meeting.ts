@@ -11,6 +11,8 @@ import {
   type Calendar_Serialize as Calendar,
   type DayNote,
   type Folder,
+  type Check_Serialize as Check,
+  type Fix,
   type LiveEvent_Serialize as LiveEvent,
   type MeetingRow_Serialize as MeetingRow,
   type MeetingStatus_Serialize as MeetingStatus,
@@ -19,8 +21,9 @@ import {
 } from "../bindings";
 import { ask } from "./ask";
 import { MOD, SIGN_IN_WINDOW, TRASH_NAME } from "./choices";
-import { keyed } from "./controls";
+import { keyed, WAIT_MS } from "./controls";
 import { el, fill, icon, keepFocus, type Child } from "./el";
+import { setTip, tip, tipMore } from "./tip";
 import { keepTab } from "./focus";
 import {
   applyLive,
@@ -74,6 +77,7 @@ const SAID_MS = 4000;
 const MORE = "M5 12h.01M12 12h.01M19 12h.01";
 const FOLDER = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
 const CHEVRON = "M6 9l6 6 6-6";
+const CROSS = "M6 6l12 12M18 6L6 18";
 /** Manage folders: a pencil. */
 const PENCIL = "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z";
 
@@ -157,6 +161,8 @@ export class MeetingPage implements Page {
   /** Why the write-up opened was not read, until it is. */
   private writeupProblem: string | null = null;
   private said: string | null = null;
+  /** Why the recording asked for last did not start, until that is seen to. */
+  private refused: { why: string; fix: Fix } | null = null;
   private saidTimer = 0;
   /** The meeting deleted last, which the app holds for Undo until it goes to the Trash. */
   private held: { id: string; title: string } | null = null;
@@ -164,6 +170,8 @@ export class MeetingPage implements Page {
   private statusTimer = 0;
   private calendarTimer = 0;
   private writingTimer = 0;
+  /** Draws the wait for a write-up slow to open. */
+  private waitTimer = 0;
   private clockTimer = 0;
   /** Where the recording was heard last, to mark the turn being said; `null` before playing. */
   private heardAt: number | null = null;
@@ -251,6 +259,8 @@ export class MeetingPage implements Page {
     await events.meetingRecording.listen(({ payload }) => {
       told = true;
       this.recording.told(payload.seconds, Date.now());
+      // Started from the pill or the menu bar meanwhile.
+      if (payload.seconds !== null && this.refused) this.unrefuse();
     });
     const status = await ask<MeetingStatus>({ cmd: "meeting.status" });
     // A start or stop heard meanwhile is newer than this answer.
@@ -293,6 +303,8 @@ export class MeetingPage implements Page {
 
   focused() {
     if (this.visible) void this.askStatus(false);
+    // Back from the OS's page, the microphone may be on.
+    if (this.refused?.fix === "allowMicrophone") void this.microphoneOn(false);
     // The ⌥S pop-up may have written the day's note meanwhile.
     if (this.view.kind === "writeup" && this.writeup) void this.readDayNote(this.writeup.started_ms);
   }
@@ -506,7 +518,14 @@ export class MeetingPage implements Page {
   /** Starts recording a meeting and shows it live (its Record button, ⌘K). */
   async record() {
     const answer = await ask<null>({ cmd: "meeting.start", args: { follows: true } });
-    if (!answer.ok) return this.say(answer.error);
+    if (!answer.ok) {
+      if (!answer.fix) return this.say(answer.error);
+      this.refused = { why: answer.error, fix: answer.fix };
+      this.said = null;
+      this.draw();
+      return;
+    }
+    this.refused = null;
     this.goLive();
     if (!this.following) void this.follow();
     this.draw();
@@ -572,6 +591,7 @@ export class MeetingPage implements Page {
   /** Opens a meeting's write-up; the one recording opens its live view. */
   async open(id: string) {
     this.tab = null;
+    window.clearTimeout(this.waitTimer);
     if (this.live && this.live.id === id && this.live.phase === "recording") {
       this.goLive();
       return this.draw();
@@ -581,12 +601,14 @@ export class MeetingPage implements Page {
     this.dayNoteFor = null;
     this.dayNoteAsked = null;
     this.writeupProblem = null;
-    if (this.writeup?.id !== id) {
+    if (this.writeup?.id === id) this.draw();
+    else {
       this.writeup = null;
       this.player.unload();
       this.heardAt = null;
+      // What was shown stays until the answer, unless it is slow to come.
+      this.waitTimer = window.setTimeout(() => this.draw(), WAIT_MS);
     }
-    this.draw();
     await this.readWriteup(id);
   }
 
@@ -594,6 +616,7 @@ export class MeetingPage implements Page {
     window.clearTimeout(this.writingTimer);
     const answer = await ask<WriteUp>({ cmd: "meeting.writeup", args: { id } });
     if (this.view.kind !== "writeup" || this.view.id !== id) return;
+    window.clearTimeout(this.waitTimer);
     if (!answer.ok) {
       this.writeupProblem = answer.error;
       return this.draw();
@@ -799,17 +822,54 @@ export class MeetingPage implements Page {
     if (shownMs !== null) {
       this.saidTimer = window.setTimeout(() => {
         this.said = null;
-        this.root.querySelector(".said-line")?.remove();
+        // A refusal it stood in front of shows again.
+        if (this.refused) this.draw();
+        else this.root.querySelector(".said-line")?.remove();
       }, shownMs);
     }
     this.draw();
   }
 
   private saidLine(): Child {
-    if (!this.said) return null;
+    if (!this.said) return this.refusedLine();
     const undo = this.held ? el("button", { type: "button", class: "link-button" }, "Undo") : null;
     undo?.addEventListener("click", () => void this.keepHeld());
     return el("p", { class: "said-line", role: "status" }, this.said, undo ? " " : null, undo);
+  }
+
+  /** Why the recording asked for did not start, with the button that sees to it: up until that is
+   * done, ✕ is pressed, or a meeting records. */
+  private refusedLine(): Child {
+    const refused = this.refused;
+    if (!refused) return null;
+    const act = (attributes: Record<string, string | undefined>, words: Child, press: () => void) => {
+      const button = el("button", { type: "button", ...attributes }, words);
+      button.addEventListener("click", press);
+      return button;
+    };
+    const { fix } = refused;
+    return el(
+      "div",
+      { class: "said-line refused", role: "alert" },
+      el("p", {}, "The meeting did not start. ", el("span", {}, refused.why)),
+      fix === "allowMicrophone" ? act({ class: "go" }, "Allow it", () => void this.microphoneOn(true)) : null,
+      fix === "tryAgain" ? act({ class: "go" }, "Try again", () => void this.record()) : null,
+      act({ class: "close", "aria-label": "Close", ...tip("Close") }, icon([CROSS]), () => this.unrefuse()),
+    );
+  }
+
+  private unrefuse() {
+    this.refused = null;
+    this.draw();
+  }
+
+  /** Asks whether the microphone is on for Utter now, which takes its refusal down; with `open`,
+   * the OS's page to turn it on opens when it is not. */
+  private async microphoneOn(open: boolean) {
+    const answer = await ask<Check[]>({ cmd: "doctor", args: { open, only: "microphone access" } });
+    if (!answer.ok) return this.say(answer.error);
+    const on = answer.data.find((check) => check.name === "microphone access")?.ok;
+    if (on && this.refused?.fix === "allowMicrophone") this.unrefuse();
   }
 
   // The page is drawn anew on every change: the keys stay on the control they were on.
@@ -972,7 +1032,7 @@ export class MeetingPage implements Page {
       // Always a line, empty without a gist, so every row is two lines.
       const failed = meeting.status === "failed";
       const gist = failed ? "Not transcribed. Open it to see why and try again." : meeting.status === "transcribing" ? "Writing up…" : (meeting.gist ?? "");
-      const menu = el("button", { type: "button", class: "row-more", tabindex: "-1", "aria-label": `More for ${orUntitled(meeting.title)}`, title: "More", "aria-haspopup": "menu" }, icon([MORE]));
+      const menu = el("button", { type: "button", class: "row-more", tabindex: "-1", "aria-label": `More for ${orUntitled(meeting.title)}`, ...tip("More"), "aria-haspopup": "menu" }, icon([MORE]));
       const made = el(
         "div",
         { class: "row", role: "option", id: `meeting-${index}`, "aria-selected": this.keyed && index === this.at ? "true" : "false" },
@@ -1185,7 +1245,7 @@ export class MeetingPage implements Page {
     if (this.folders.length === 0) return null;
     const tab = (id: string | null, name: string, count: number) => {
       const on = id === this.chosenFolder;
-      const made = el("button", { type: "button", class: "folder-tab", "aria-pressed": on ? "true" : "false", title: `${name}: ${count} ${count === 1 ? "meeting" : "meetings"}` }, name);
+      const made = el("button", { type: "button", class: "folder-tab", "aria-pressed": on ? "true" : "false", ...tipMore(`${name}: ${count} ${count === 1 ? "meeting" : "meetings"}`) }, name);
       made.addEventListener("click", () => {
         if (on) return;
         // The tabs stay under the pointer, however far down the page was.
@@ -1196,7 +1256,7 @@ export class MeetingPage implements Page {
       });
       return made;
     };
-    const manage = el("button", { type: "button", class: "folder-manage", "aria-label": "Manage folders", title: "Manage folders" }, icon([PENCIL]));
+    const manage = el("button", { type: "button", class: "folder-manage", "aria-label": "Manage folders", ...tip("Manage folders") }, icon([PENCIL]));
     manage.addEventListener("click", () => this.manageFolders());
     return el(
       "div",
@@ -1209,7 +1269,7 @@ export class MeetingPage implements Page {
 
   /** The top's button: Record, or back to the call while one records. */
   private recordCall(): HTMLButtonElement {
-    const made = el("button", { type: "button", title: "Record a meeting (Ctrl+R)" }, el("i", { "aria-hidden": "true" }), "Record a call");
+    const made = el("button", { type: "button", ...tip("Record a meeting", "Ctrl+R") }, el("i", { "aria-hidden": "true" }), "Record a call");
     made.addEventListener("click", () => void this.record());
     return made;
   }
@@ -1225,7 +1285,7 @@ export class MeetingPage implements Page {
 
   private recordButton(): HTMLButtonElement {
     const made = headButton(RECORD_DOT, "Record", () => void this.record());
-    made.title = "Record a meeting (Ctrl+R)";
+    setTip(made, "Record a meeting", "Ctrl+R");
     return made;
   }
 
