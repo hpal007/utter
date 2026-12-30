@@ -256,11 +256,15 @@ Optional:
   `claude-opus-5-5` unless `cloud_model` names another), `openrouter` and
   `custom`; `utter config set meeting_summary cloud` writes meeting summaries
   at the same provider.
-- The overlay rests as a small row of tiny U's at the bottom middle; Settings can
-  hide it until you dictate. Drag it anywhere and it stays where you drop it.
-  Settings puts it back.
+- While you dictate, a circle rises from the bottom of the screen: its bars are
+  grey while you hold the key and white once a double tap locks the recording.
+  With TinyASR-Utter and English only, it opens to show your words as you speak.
+  Messages and questions come in a banner at the top right. A recording meeting
+  shows as the same circle, with its time under the bars; click it for the live
+  transcript, or drag it anywhere and it stays where you drop it, and Settings
+  puts it back.
 - Meetings: `meeting_model` picks their speech model; start recording from
-  the overlay's offer, the menu bar, the window's Meetings tab or
+  the banner's offer, the menu bar, the window's Meetings tab or
   `utter meeting start`. Meetings follows the call live and shows the write-up
   afterwards; the menu bar's live transcript and `utter meeting live` open it
   there.
@@ -301,8 +305,8 @@ Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 
 What Utter is built with, and each part's license, is listed in
 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), which both apps carry.
-The models have their own licenses: TinyASR-Utter is GPL-3.0, as TinyASR is, and Utter runs it as a
-separate program; the cleanup models are Apache 2.0.
+The models have their own licenses: TinyASR-Utter is GPL-3.0, and Utter runs it as a separate
+program (TinyASR itself is Apache 2.0); the cleanup models are Apache 2.0.
 
 Unless you explicitly state otherwise, any contribution intentionally
 submitted for inclusion in this project by you, as defined in the Apache-2.0

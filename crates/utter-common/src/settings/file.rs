@@ -66,6 +66,8 @@ const RETIRED: &[&str] = &[
     "custom_context_prompt_date",
     // The greys' tint, which no style read.
     "tint",
+    // The pill at rest: nothing shows while nothing goes on.
+    "resting_pill",
     // The overlay's screen, now always the one under the pointer.
     "overlay_display",
     // A debug copy of each dictation, which nothing read; History keeps its own audio.

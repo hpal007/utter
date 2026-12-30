@@ -116,6 +116,7 @@ describe("cleanupModelChoices", () => {
     detail: "",
     size_mb: 475,
     installed,
+    update: false,
     downloadable: true,
     found_at: null,
     chosen,

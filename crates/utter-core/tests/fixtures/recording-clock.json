@@ -1,5 +1,5 @@
 {
-  "about": "RecordingClock: `text` is how the recording capsule shows `input` seconds, minutes and seconds, hours once past an hour, never negative.",
+  "about": "RecordingClock: `text` is how a recording meeting shows `input` seconds, minutes and seconds, hours once past an hour, never negative.",
   "text": [
     { "name": "the start", "input": 0, "expected": "0:00" },
     { "name": "seconds", "input": 7, "expected": "0:07" },

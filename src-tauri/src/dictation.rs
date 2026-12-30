@@ -2,14 +2,16 @@
 //! turns shortcut presses into text in the focused field (record, transcribe, clean up,
 //! deliver, then record in History). Also runs Clean Again and Retry on History rows.
 
+use crate::banner;
 use crate::clean_ahead::CleanAhead;
 use crate::cleanup::{self, Cleanup};
 use crate::context::{self, ContextRead};
 use crate::dictionary::DictionaryStore;
 use crate::history::{self, History};
 use crate::learning::{Learning, Pasted};
+use crate::live_words::LiveWords;
 use crate::notices;
-use crate::overlay::{self, NoticeKind, OverlayState};
+use crate::overlay;
 use crate::session::{ActiveRecording, DictationAction, SessionInputs, ShortcutSession};
 use crate::settings::{Settings, SettingsExt, SettingsStore};
 use std::cell::RefCell;
@@ -330,6 +332,8 @@ struct Recording {
     chunks: Receiver<AudioChunk>,
     /// The recognizer's stream for this dictation.
     stream: asr::Stream,
+    /// The words the circle shows while the user speaks, from a model that gives them.
+    live: Option<LiveWords>,
     started: Instant,
     /// Seconds of audio fed to the recognizer.
     audio_seconds: f64,
@@ -380,9 +384,8 @@ struct Recording {
     stood_in_for: Option<String>,
 }
 
-/// The overlay's level meter while a dictation records. Its own thread reads the microphone's
-/// newest level every [`LEVEL_INTERVAL`] and shows it with the clock, because the dictation
-/// thread blocks while the model decodes a chunk (100 ms or more each second).
+/// The circle's level meter while a dictation records. Its own thread reads the microphone's
+/// newest level every [`LEVEL_INTERVAL`] and shows it, because the dictation thread blocks while the model decodes a chunk (100 ms or more each second).
 struct Meter {
     stop: Arc<AtomicBool>,
     hands_free: Arc<AtomicBool>,
@@ -390,8 +393,8 @@ struct Meter {
 }
 
 impl Meter {
-    /// Starts the meter thread for a recording begun at `started`.
-    fn start(app: AppHandle, tap: LevelTap, started: Instant, hands_free: bool) -> Self {
+    /// Starts the meter thread.
+    fn start(app: AppHandle, tap: LevelTap, hands_free: bool) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let hands_free = Arc::new(AtomicBool::new(hands_free));
         let (stopped, is_hands_free) = (Arc::clone(&stop), Arc::clone(&hands_free));
@@ -401,10 +404,8 @@ impl Meter {
                 let mut level = LiveAudioLevel::quick();
                 while !stopped.load(Ordering::Acquire) {
                     let shown = level.normalized_level(tap.rms());
-                    let elapsed = started.elapsed().as_secs_f64();
                     let hands_free = is_hands_free.load(Ordering::Relaxed);
-                    let state = OverlayState::listening(shown, elapsed, hands_free);
-                    overlay::set_listening(&app, state);
+                    overlay::set_listening(&app, shown, hands_free);
                     std::thread::sleep(LEVEL_INTERVAL);
                 }
             })
@@ -451,6 +452,18 @@ impl Recording {
             }
         }
         self.context_now.is_some()
+    }
+
+    /// Lets the words show once the read around the cursor has arrived, unless it is a password field.
+    fn show_live_words(&mut self) {
+        if self.live.is_none() || !self.context_known() {
+            return;
+        }
+        if self.context_now.as_ref().and_then(|read| read.password) == Some(true) {
+            self.live = None;
+        } else if let Some(live) = &self.live {
+            live.allow();
+        }
     }
 
     /// Whether the read at key down said the field is not a password field.
@@ -971,7 +984,7 @@ impl Worker {
                         self.carry_out(action, &mut recording);
                     }
                 }
-                // The pill's ✓ and ✕, only while the dictation still records.
+                // ⌥↩ and ⌥⎋, only while the dictation still records.
                 Ok(Command::Finish) => {
                     if let Some(active) = recording.as_mut().filter(|r| r.released.is_none()) {
                         self.stop(active, None);
@@ -1148,14 +1161,14 @@ impl Worker {
         }
         self.get_audio_ready();
         recording.meeting.end();
-        overlay::set(&self.app, OverlayState::Hidden);
+        overlay::dictation_over(&self.app);
         self.learning.set_busy(false);
         self.shortcuts.stopped();
     }
 
     /// Checks what a dictation needs, starts the microphone, then loads the model if needed:
     /// speech during the load waits in the microphone's buffer (about 7 s), so nothing said
-    /// after the key is lost, and the pill shows the voice from the start.
+    /// after the key is lost, and the circle shows the voice from the start.
     fn begin(&mut self, mode: Mode, locked: bool) -> Option<Recording> {
         let settings = self.settings.get();
         let app = utter_platform::context::front_app();
@@ -1202,7 +1215,7 @@ impl Worker {
 
         // At once, since a microphone can take a while to open; the sound says when it listens.
         let hands_free = mode == Mode::Toggle || locked;
-        overlay::set(&self.app, OverlayState::listening(0.0, 0.0, hands_free));
+        overlay::listening(&self.app, 0.0, hands_free);
         let opened = if cfg!(windows) {
             self.ready_mic.start(settings.microphone())
         } else {
@@ -1232,7 +1245,7 @@ impl Worker {
             )) * 60,
         );
         let started = Instant::now();
-        let meter = Meter::start(self.app.clone(), capture.level_tap(), started, hands_free);
+        let meter = Meter::start(self.app.clone(), capture.level_tap(), hands_free);
 
         let loaded_now = self.loaded.as_ref().is_none_or(|l| l.id != spec.id);
         if loaded_now && let Err(error) = self.load(spec) {
@@ -1303,16 +1316,22 @@ impl Worker {
         self.learning.set_busy(true);
         let device = capture.device_name().to_owned();
         let capture = Some(capture);
+        let language = spoken_language(&settings).to_owned();
+        let hotwords = loaded
+            .recognizer
+            .hotwords(&self.dictionary.hotword_terms(), asr::Reading::Dictation);
         Some(Recording {
             capture,
             meeting: crate::meeting::Dictating::start(&self.app),
             chunks,
-            stream: loaded.recognizer.start(
-                spoken_language(&settings),
-                asr::scripts_for(spoken_language(&settings)),
-                &loaded
-                    .recognizer
-                    .hotwords(&self.dictionary.hotword_terms(), asr::Reading::Dictation),
+            stream: loaded
+                .recognizer
+                .start(&language, asr::scripts_for(&language), &hotwords),
+            live: LiveWords::start(
+                self.app.clone(),
+                Arc::clone(&loaded.recognizer),
+                language,
+                hotwords,
             ),
             started,
             audio_seconds: 0.0,
@@ -1597,6 +1616,7 @@ impl Worker {
         let Some(loaded) = self.loaded.as_ref() else {
             return false;
         };
+        recording.show_live_words();
         let mut decoded = false;
         let closed = loop {
             match recording.chunks.try_recv() {
@@ -1669,9 +1689,11 @@ impl Worker {
         let released = recording.released.map_or_else(Instant::now, |(at, _)| at);
         let stopped = Instant::now();
         let held = released.duration_since(recording.started).as_secs_f64();
-        overlay::transcribing(&self.app);
+        overlay::writing(&self.app);
+        // The words shown are not what is typed: the whole read below is.
+        recording.live = None;
         let Some(loaded) = self.loaded.as_ref() else {
-            overlay::set(&self.app, OverlayState::Hidden);
+            overlay::dictation_over(&self.app);
             return;
         };
         // `stop` blocks while the channel is full, so it runs on its own thread while this one
@@ -1751,9 +1773,9 @@ impl Worker {
                             self.problem(&notice.title, &notice.detail);
                         }
                     } else {
-                        // Nothing to tell: the pill goes, rather than stay on "Writing" and its
-                        // "still working" cues for words that will never come.
-                        overlay::set(&self.app, OverlayState::Hidden);
+                        // Nothing to tell: the dictation is over, so no "taking longer" comes for
+                        // words that never will.
+                        overlay::dictation_over(&self.app);
                     }
                 }
             }
@@ -1838,7 +1860,6 @@ impl Worker {
         self.remember(settings, samples, finished);
         show_notice(
             &self.app,
-            NoticeKind::Problem,
             "The speech model failed",
             "Your recording is kept. Click to retry it.",
             Some(HISTORY_PAGE),
@@ -1908,7 +1929,7 @@ impl Worker {
             context,
             &transcribed.id,
         );
-        // The overlay shows one notice at a time. Delivery's own notice (nowhere to put the
+        // One banner shows at a time. Delivery's own notice (nowhere to put the
         // words, a failed paste, an app that did not answer, or the field not holding them) wins
         // over the others.
         let own_notice = delivered.failure.is_some()
@@ -1935,7 +1956,6 @@ impl Worker {
         } else if !own_notice && transcribed.read_failure.is_some() {
             show_notice(
                 &self.app,
-                NoticeKind::Problem,
                 "Some words are missing",
                 "The speech model failed on part of it. Click to retry it.",
                 Some(HISTORY_PAGE),
@@ -2040,7 +2060,7 @@ impl Worker {
         context: &ContextRead,
         id: &str,
     ) -> Delivered {
-        overlay::set(&self.app, OverlayState::Hidden);
+        overlay::dictation_over(&self.app);
         // Utter's own window with the keyboard: no paste reaches it (the target check skips
         // Utter), so its page takes the words and puts them at its cursor. With no text field
         // there they are offered, as in any other app.
@@ -2313,19 +2333,19 @@ impl Worker {
         }
     }
 
-    /// Says in the overlay that something went wrong.
+    /// Says in the banner that something went wrong.
     fn problem(&self, headline: &str, detail: &str) {
-        show_notice(&self.app, NoticeKind::Problem, headline, detail, None);
+        show_notice(&self.app, headline, detail, None);
     }
 
-    /// Says in the overlay what went wrong; a click on it opens `page`, where it is fixed.
+    /// Says in the banner what went wrong; a click on it opens `page`, where it is fixed.
     fn problem_fixed_in(&self, headline: &str, detail: &str, page: &str) {
-        show_notice(&self.app, NoticeKind::Problem, headline, detail, Some(page));
+        show_notice(&self.app, headline, detail, Some(page));
     }
 
-    /// Says in the overlay something to know that needs nothing.
+    /// Says in the banner something to know that needs nothing.
     fn news(&self, headline: &str, detail: &str) {
-        show_notice(&self.app, NoticeKind::News, headline, detail, None);
+        show_notice(&self.app, headline, detail, None);
     }
 }
 
@@ -2448,23 +2468,17 @@ fn capitalized(text: &str) -> String {
     })
 }
 
-/// Shows a notice in the overlay for three seconds, or as long as it takes to read.
-fn show_notice(
-    app: &AppHandle,
-    kind: NoticeKind,
-    headline: &str,
-    detail: &str,
-    opens: Option<&str>,
-) {
-    overlay::show_for(
+/// Ends what the dictation shows and says something in the banner; with `opens`, a click on it
+/// opens that page of the window.
+fn show_notice(app: &AppHandle, headline: &str, detail: &str, opens: Option<&str>) {
+    overlay::dictation_over(app);
+    banner::show(
         app,
-        OverlayState::Notice {
-            kind,
+        banner::Words {
             headline: headline.to_owned(),
             detail: detail.to_owned(),
             opens: opens.map(str::to_owned),
         },
-        Duration::from_secs(3),
     );
 }
 
@@ -2500,6 +2514,9 @@ fn feed(recognizer: &asr::Recognizer, recording: &mut Recording, chunk: &AudioCh
     let started = Instant::now();
     let decoded = recognizer.accept(&mut recording.stream, &chunk.samples);
     recording.decode_time += started.elapsed();
+    if let Some(live) = &recording.live {
+        live.hear(&chunk.samples);
+    }
     recording.audio_seconds += chunk.samples.len() as f64 / f64::from(audio::SAMPLE_RATE);
     recording.samples.extend_from_slice(&chunk.samples);
     let seconds = chunk.samples.len() as f64 / f64::from(audio::SAMPLE_RATE);

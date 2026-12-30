@@ -3,13 +3,13 @@
 //! `config edit`, a hand edit of settings.toml). Also microphones, models, the doctor's
 //! checks and API keys. History, Words, meetings and Insights are answered in `answers.rs`.
 
+use crate::banner;
 use crate::cleanup::Cleanup;
 use crate::commands::{HistoryState, LANGUAGES, Models};
 use crate::dictation::{self, Dictation};
 use crate::hotkey::HotkeyService;
 use crate::meeting::Meetings;
 use crate::meeting_transcript::SummaryHelper;
-use crate::overlay::{self, NoticeKind, OverlayState};
 use crate::settings::{
     CleanupEngine, MeetingSummarySource, MeetingWordsModel, Settings, SettingsExt, SettingsStore,
 };
@@ -434,6 +434,7 @@ pub(crate) fn model_rows(app: &AppHandle) -> Vec<Model> {
         detail: spec.detail.to_owned(),
         size_mb: spec.size_bytes as f64 / 1e6,
         installed,
+        update: false,
         downloadable: true,
         found_at: None,
         chosen: chosen.as_deref() == Some(spec.id),
@@ -441,7 +442,10 @@ pub(crate) fn model_rows(app: &AppHandle) -> Vec<Model> {
     };
     let mut rows: Vec<Model> = models::CATALOG
         .iter()
-        .map(|spec| row(spec, models::is_installed(dir, spec), "speech"))
+        .map(|spec| Model {
+            update: models::has_update(dir, spec),
+            ..row(spec, models::is_installed(dir, spec), "speech")
+        })
         .collect();
     rows.push(row(&vad::MODEL, vad::is_installed(dir), "speech detection"));
     rows.push(row(
@@ -467,6 +471,7 @@ pub(crate) fn model_rows(app: &AppHandle) -> Vec<Model> {
             detail: entry.detail.clone(),
             size_mb: entry.size_with_drafter() as f64 / 1e6,
             installed: downloaded || found.is_some(),
+            update: false,
             downloadable: !entry.local,
             found_at: found.as_ref().map(|path| path.display().to_string()),
             chosen: chosen_cleanup.as_deref() == Some(entry.id.as_str()),
@@ -628,7 +633,7 @@ pub(crate) fn name_cleanup_models(catalog: &cleanup_catalog::Catalog) {
 /// Downloads a model, sending progress every [`PROGRESS_INTERVAL`]; `utter` going away cancels
 /// it, keeping what was downloaded for the next pull to resume. `models.stop` ends it and deletes
 /// that too, and the reply is then the model's row, not downloaded. An `onboarding` download goes
-/// on when the asker went away, its failure then said in the overlay, and its model is put in use.
+/// on when the asker went away, its failure then said in the banner, and its model is put in use.
 fn pull_model(
     app: &AppHandle,
     id: &str,
@@ -665,15 +670,13 @@ fn pull_model(
         if let Err(why) = done {
             tracing::warn!(id, why, "onboarding's model is not in use");
             if asker_gone {
-                overlay::tell(
+                banner::show(
                     app,
-                    OverlayState::Notice {
-                        kind: NoticeKind::Problem,
+                    banner::Words {
                         headline: "A model did not download".to_owned(),
                         detail: "Click to open Settings and try again.".to_owned(),
                         opens: Some("setup".to_owned()),
                     },
-                    Duration::from_secs(3),
                 );
             }
             return Err(why);
@@ -732,7 +735,12 @@ fn discard_download(app: &AppHandle, id: &str) -> Result<(), ModelError> {
         return qwen_words::remove(dir);
     }
     if let Some(spec) = models::spec(id) {
-        return models::remove(dir, spec);
+        // An update stopped: the package it would have replaced stays.
+        return if models::is_installed(dir, spec) {
+            models::remove_partial(dir, spec)
+        } else {
+            models::remove(dir, spec)
+        };
     }
     let added = app.state::<Arc<SettingsStore>>().get().cleanup_models;
     let catalog = cleanup_model::cached(dir, &added);
@@ -805,7 +813,10 @@ pub(crate) fn download(
         return Err(DownloadFailed::Busy);
     }
     let result = match (speech, &cleanup) {
-        (Some(spec), _) => models::download(&state.dir, spec, report, cancel),
+        (Some(spec), _) => {
+            let loaded = app.state::<Arc<utter_engines::asr::Shared>>();
+            models::download(&state.dir, spec, &loaded, report, cancel)
+        }
         // A copy already on this computer is brought in instead of downloaded.
         (None, Some(entry)) => {
             let settings = app.state::<Arc<SettingsStore>>().get();

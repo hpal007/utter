@@ -110,13 +110,17 @@ fn package() -> Vec<u8> {
         x ^= x << 5;
         noise.push(x as u8);
     }
-    let files: [(&str, &[u8]); 5] = [
+    packed(&[
         ("pkg/encoder.int8.onnx", &noise),
         ("pkg/decoder.int8.onnx", b"decoder"),
         ("pkg/joiner.int8.onnx", b"joiner"),
         ("pkg/tokens.txt", b"<blk> 0\n"),
         ("pkg/test_wavs/README", b"none"),
-    ];
+    ])
+}
+
+/// `files` as a `.tar.bz2`.
+fn packed(files: &[(&str, &[u8])]) -> Vec<u8> {
     let encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::new(1));
     let mut tar = tar::Builder::new(encoder);
     for (path, data) in files {
@@ -124,7 +128,7 @@ fn package() -> Vec<u8> {
         header.set_entry_type(tar::EntryType::Regular);
         header.set_size(data.len() as u64);
         header.set_mode(0o644);
-        tar.append_data(&mut header, path, data).unwrap();
+        tar.append_data(&mut header, path, *data).unwrap();
     }
     tar.into_inner().unwrap().finish().unwrap()
 }
@@ -169,6 +173,7 @@ fn downloads_checks_and_unpacks() {
     download(
         &root,
         &spec,
+        &Shared::default(),
         &mut |n, t| reports.push((n, t)),
         &AtomicBool::new(false),
     )
@@ -194,7 +199,14 @@ fn downloads_checks_and_unpacks() {
     assert!(reports.windows(2).all(|w| w[0].0 <= w[1].0));
 
     // Installed: no second request.
-    download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false)).unwrap();
+    download(
+        &root,
+        &spec,
+        &Shared::default(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    )
+    .unwrap();
     assert_eq!(server.requests.lock().unwrap().len(), 1);
 
     remove(&root, &spec).unwrap();
@@ -217,6 +229,7 @@ fn resumes_a_partial_download() {
     download(
         &root,
         &spec,
+        &Shared::default(),
         &mut |n, _| {
             first.get_or_insert(n);
         },
@@ -247,7 +260,14 @@ fn a_changed_file_restarts_from_the_beginning() {
     fs::write(partial_path(&root, &spec), vec![0u8; 1000]).unwrap();
     fs::write(validator_path(&root, &spec), "\"v0\"").unwrap();
 
-    download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false)).unwrap();
+    download(
+        &root,
+        &spec,
+        &Shared::default(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    )
+    .unwrap();
 
     assert!(is_installed(&root, &spec));
     let _ = fs::remove_dir_all(&root);
@@ -264,7 +284,13 @@ fn a_file_the_host_does_not_have_is_unavailable_and_other_refusals_are_network_f
         let server = serve(body.clone(), Mode::Refuses(status));
         let spec = spec_for(&server.url, &body);
         let root = temp_root("refused");
-        let result = download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false));
+        let result = download(
+            &root,
+            &spec,
+            &Shared::default(),
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        );
         if missing {
             assert!(
                 matches!(&result, Err(ModelError::Unavailable(said))
@@ -288,7 +314,13 @@ fn a_wrong_content_range_drops_the_partial() {
     fs::write(partial_path(&root, &spec), &body[..1000]).unwrap();
     fs::write(validator_path(&root, &spec), ETAG).unwrap();
 
-    let result = download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false));
+    let result = download(
+        &root,
+        &spec,
+        &Shared::default(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    );
 
     assert!(matches!(result, Err(ModelError::Network(_))), "{result:?}");
     assert!(!partial_path(&root, &spec).exists());
@@ -305,7 +337,13 @@ fn a_partial_the_server_cannot_resume_is_dropped() {
     fs::write(partial_path(&root, &spec), &body[..1000]).unwrap();
     fs::write(validator_path(&root, &spec), ETAG).unwrap();
 
-    let result = download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false));
+    let result = download(
+        &root,
+        &spec,
+        &Shared::default(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    );
 
     assert!(matches!(result, Err(ModelError::Network(_))), "{result:?}");
     assert!(!partial_path(&root, &spec).exists());
@@ -323,7 +361,13 @@ fn a_checksum_mismatch_deletes_the_download() {
     };
     let root = temp_root("checksum");
 
-    let result = download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false));
+    let result = download(
+        &root,
+        &spec,
+        &Shared::default(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    );
 
     assert!(matches!(result, Err(ModelError::Checksum)), "{result:?}");
     assert!(!partial_path(&root, &spec).exists());
@@ -344,7 +388,13 @@ fn a_size_mismatch_stops_before_the_body() {
     };
     let root = temp_root("size");
 
-    let result = download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false));
+    let result = download(
+        &root,
+        &spec,
+        &Shared::default(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    );
 
     assert!(matches!(result, Err(ModelError::Checksum)), "{result:?}");
     assert!(!partial_path(&root, &spec).exists());
@@ -362,6 +412,7 @@ fn cancelling_stops_and_keeps_the_partial() {
     let result = download(
         &root,
         &spec,
+        &Shared::default(),
         &mut |_, _| cancel.store(true, Ordering::Relaxed),
         &cancel,
     );
@@ -372,7 +423,14 @@ fn cancelling_stops_and_keeps_the_partial() {
     assert!(!is_installed(&root, &spec));
 
     // The next run resumes and finishes.
-    download(&root, &spec, &mut |_, _| {}, &AtomicBool::new(false)).unwrap();
+    download(
+        &root,
+        &spec,
+        &Shared::default(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    )
+    .unwrap();
     assert!(is_installed(&root, &spec));
     let requests = server.requests.lock().unwrap();
     assert!(
@@ -501,5 +559,45 @@ fn a_model_of_several_files_fetches_only_what_is_missing() {
     fs::write(dir.join("revision"), "a-commit").unwrap();
     fs::write(dir.join("fetched.bin"), "short").unwrap();
     assert!(!set.is_installed(&root));
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// An earlier package that still works stays installed, with the catalog's offered as its update: it
+/// is there until the new one takes its place, and after a download that failed or was stopped.
+#[test]
+fn an_earlier_package_works_until_its_update_is_in() {
+    let files: Vec<(String, &[u8])> = crate::asr::TINY_FILES
+        .iter()
+        .map(|file| (format!("pkg/{file}"), &b"new"[..]))
+        .collect();
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(p, d)| (p.as_str(), *d)).collect();
+    let body = packed(&files);
+    let server = serve(body.clone(), Mode::Normal);
+    let spec = ModelSpec {
+        id: "tinyasr-utter",
+        ..spec_for(&server.url, &body)
+    };
+    let root = temp_root("update");
+    let dir = model_dir(&root, &spec);
+    fs::create_dir_all(&dir).unwrap();
+    for file in crate::asr::TINY_FILES {
+        fs::write(dir.join(file), "old").unwrap();
+    }
+    fs::write(dir.join(PACKAGE_HASH_FILE), "of no package").unwrap();
+    assert!(!is_installed(&root, &spec) && !has_update(&root, &spec));
+    fs::write(dir.join(PACKAGE_HASH_FILE), EARLIER[0].1).unwrap();
+    assert!(is_installed(&root, &spec) && has_update(&root, &spec));
+
+    let stopped = AtomicBool::new(true);
+    let loaded = Shared::default();
+    download(&root, &spec, &loaded, &mut |_, _| {}, &stopped).unwrap_err();
+    remove_partial(&root, &spec).unwrap();
+    assert!(is_installed(&root, &spec) && has_update(&root, &spec));
+
+    let go = AtomicBool::new(false);
+    download(&root, &spec, &loaded, &mut |_, _| {}, &go).unwrap();
+    assert!(is_installed(&root, &spec) && !has_update(&root, &spec));
+    assert_eq!(fs::read(dir.join("hi.tzf")).unwrap(), b"new");
+    assert!(!unpack_path(&root, &spec).exists());
     let _ = fs::remove_dir_all(&root);
 }

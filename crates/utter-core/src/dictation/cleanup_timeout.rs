@@ -1,5 +1,5 @@
-//! How long cleanup may take for a given number of words, and what the overlay says while it
-//! waits.
+//! How long cleanup may take for a given number of words, and when the banner says
+//! it is slow.
 
 use crate::unicode_text::split_on_whitespace;
 
@@ -9,9 +9,7 @@ pub const BASE: f64 = 12.0;
 pub const PER_WORD: f64 = 0.15;
 /// Seconds no request waits beyond, however long the dictation.
 pub const CEILING: f64 = 90.0;
-/// Seconds into a cleanup the overlay says it is still working.
-pub const STILL_WORKING_AFTER: f64 = 3.0;
-/// Seconds into a cleanup the overlay says it is taking longer than usual.
+/// Seconds into a cleanup the banner says it is taking longer than usual.
 pub const TAKING_LONGER_AFTER: f64 = 9.0;
 
 /// The budget for a cleanup of `words` words.
@@ -22,17 +20,6 @@ pub fn budget(words: i64) -> f64 {
 /// The budget for a cleanup of `text`, counting its words.
 pub fn budget_for(text: &str) -> f64 {
     budget(split_on_whitespace(text).len() as i64)
-}
-
-/// The caption beside the spinner `elapsed` seconds into a cleanup; `None` while it is quick.
-pub fn cue(elapsed: f64) -> Option<&'static str> {
-    if elapsed >= TAKING_LONGER_AFTER {
-        Some("taking longer than usual")
-    } else if elapsed >= STILL_WORKING_AFTER {
-        Some("still working")
-    } else {
-        None
-    }
 }
 
 /// The length bucket a cleanup's runs and timeouts are counted under.

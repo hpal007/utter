@@ -9,12 +9,14 @@ mod app_icons;
 mod app_log;
 mod ask;
 mod audio_cleanup;
+mod banner;
 mod calendar;
 #[cfg(windows)]
 mod calendar_accounts;
 mod call_mic;
 mod call_names;
 mod calls;
+mod circle;
 mod claude_login;
 mod clean_ahead;
 mod cleanup;
@@ -25,11 +27,13 @@ mod dataset;
 mod debug_actions;
 mod dictation;
 mod dictionary;
+mod floating;
 mod folders;
 mod history;
 mod history_actions;
 mod hotkey;
 mod learning;
+mod live_words;
 mod main_window;
 mod meeting;
 mod meeting_ask;
@@ -86,23 +90,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             typed::dictation_placed,
             note_window::note_open_on,
             note_window::note_meeting_notes,
-            overlay::overlay_capsule,
-            overlay::overlay_ready,
-            overlay::overlay_call_record,
-            overlay::overlay_call_decline,
-            overlay::overlay_dictation_finish,
-            overlay::overlay_dictation_discard,
-            overlay::overlay_meeting_keep,
-            overlay::overlay_meeting_discard,
-            overlay::overlay_drag,
-            overlay::overlay_notice_click,
-            overlay::overlay_refusal_close,
-            overlay::overlay_refusal_fix,
-            overlay::overlay_meeting_open,
+            banner::banner_height,
+            banner::banner_click,
+            banner::banner_answer,
+            circle::circle_press,
         ])
         .events(collect_events![
-            overlay::OverlayState,
             overlay::OverlayLook,
+            circle::CircleState,
+            circle::CircleSound,
+            circle::CircleWords,
+            banner::BannerState,
             meeting::MeetingRecording,
             meeting_delete::MeetingDeleted,
         ])

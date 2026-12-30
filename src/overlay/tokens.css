@@ -1,7 +1,7 @@
 /* The overlay's and the window's tokens (frontend.md, "Design tokens"): the only place a colour
    or font is written. One set after Llama.app's menu (Llama-macOS, MIT: `Theme.swift`): ink at
    three weights, a faint fill under the pointer, hairlines, and the system's colours for what a
-   mark says. The overlay's black pill has its own palette, in Overlay.css.
+   mark says. The black circle has its own palette, in Circle.css.
    Light sits on :root; dark repeats under the system's preference (unless Light is chosen) and
    under Dark. */
 :root {
@@ -40,11 +40,7 @@
   --box: #ffffff;
   --shadow: rgb(0 0 0 / 0.18);
 
-  /* The overlay's pill and its edge and shadow; a dark button on it (a call offer's Record) and
-     the words on that button. */
-  --pill: #ffffff;
-  --pill-edge: rgb(0 0 0 / 0.15);
-  --pill-shadow: rgb(0 0 0 / 0.25);
+  /* A dark button and the words on it. */
   --strong: #1a1a1a;
   --on-strong: #ffffff;
 
@@ -109,9 +105,6 @@
     --page: #1f1f1f;
     --box: rgb(255 255 255 / 0.04);
     --shadow: rgb(0 0 0 / 0.5);
-    --pill: #2c2c2e;
-    --pill-edge: rgb(255 255 255 / 0.14);
-    --pill-shadow: rgb(0 0 0 / 0.6);
     --strong: #ececec;
     --on-strong: #1a1a1a;
     --sheet: #262628;
@@ -152,9 +145,6 @@
   --page: #1f1f1f;
   --box: rgb(255 255 255 / 0.04);
   --shadow: rgb(0 0 0 / 0.5);
-  --pill: #2c2c2e;
-  --pill-edge: rgb(255 255 255 / 0.14);
-  --pill-shadow: rgb(0 0 0 / 0.6);
   --strong: #ececec;
   --on-strong: #1a1a1a;
   --sheet: #262628;

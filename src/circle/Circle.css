@@ -1,0 +1,119 @@
+/* The circle: black in light and dark alike, with a light hairline, lit top edge and
+   soft shadow. `circle.ts` moves it and draws its bars. */
+html,
+body {
+  background: transparent;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+#root {
+  height: 100%;
+  position: relative;
+}
+
+.circle {
+  background: #000000;
+  border-radius: 24px;
+  box-shadow:
+    0 0 0 0.5px rgb(255 255 255 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 8px 18px -10px rgb(0 0 0 / 0.55);
+  height: 48px;
+  left: 0;
+  margin: 0 auto;
+  position: absolute;
+  right: 0;
+  /* Below the screen's edge until `circle.ts` first moves it. */
+  transform: translateY(1000px);
+  width: 48px;
+}
+
+/* The bars and the clock: the whole of the circle, and the right end of a pill. */
+.face {
+  height: 48px;
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 48px;
+}
+
+/* A dictation's words, fading out at an end where some are hidden (`words.ts`). */
+.view {
+  --before: 0px;
+  --after: 0px;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000000 var(--before),
+    #000000 calc(100% - var(--after)),
+    transparent
+  );
+  color: #ffffff;
+  font: 500 15px / 47px -apple-system, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  height: 48px;
+  left: 20px;
+  letter-spacing: -0.005em;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000000 var(--before),
+    #000000 calc(100% - var(--after)),
+    transparent
+  );
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  right: 58px;
+  top: 0;
+  user-select: none;
+}
+
+.words {
+  left: 0;
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  width: max-content;
+}
+
+.circle canvas {
+  display: block;
+  height: 48px;
+  width: 48px;
+}
+
+/* How long a meeting has run, under its bars. */
+.clock {
+  bottom: 9px;
+  color: #ffffff;
+  display: none;
+  font: 500 10px / 12px -apple-system, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  left: 0;
+  position: absolute;
+  right: 0;
+  text-align: center;
+  user-select: none;
+}
+
+.clock.long {
+  font-size: 9px;
+}
+
+.meeting .clock {
+  display: block;
+}
+
+/* Reduce Motion: a short fade in its place. */
+@media (prefers-reduced-motion: reduce) {
+  .circle {
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+  }
+
+  .circle.up {
+    opacity: 1;
+  }
+}

@@ -1,8 +1,10 @@
-//! What `utter debug` does: the overlay with simulated levels, the overlay's notices on demand,
+//! What `utter debug` does: a dictation's circle with simulated levels, its banners on demand,
 //! and how correction watches ended.
 
+use crate::banner;
+use crate::circle::{self, CircleWords};
 use crate::learning::Learning;
-use crate::overlay::{self, NoticeKind, OverlayState};
+use crate::overlay;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -16,11 +18,16 @@ static RUN: AtomicU64 = AtomicU64::new(0);
 /// How long the debug overlay runs unless stopped.
 const OVERLAY_RUN_TIME: Duration = Duration::from_secs(10);
 
-/// Shows the recording overlay with simulated levels for ten seconds, or hides it.
+/// What it says meanwhile, a word every quarter of a second after the first second.
+const OVERLAY_WORDS: &str = "Can you move the design review to Thursday afternoon? The new build is \
+     ready, but I want to test it on the older laptop first. If everything looks fine, we can share it \
+     with the team.";
+
+/// Shows a dictation's circle with simulated levels and words for ten seconds, or hides it.
 pub fn debug_overlay(app: &AppHandle, show: bool) {
     let run = RUN.fetch_add(1, Ordering::SeqCst) + 1;
     if !show {
-        overlay::set(app, OverlayState::Hidden);
+        overlay::dictation_over(app);
         return;
     }
     let app = app.clone();
@@ -33,21 +40,33 @@ pub fn debug_overlay(app: &AppHandle, show: bool) {
             }
             let t = i as f32 * 0.05;
             let level = (0.35 + 0.3 * (t * 5.0).sin() + 0.2 * (t * 13.0).sin()).clamp(0.0, 1.0);
-            overlay::set(&app, OverlayState::listening(level, f64::from(t), false));
+            // The second half as a locked recording.
+            overlay::listening(&app, level, i >= steps / 2);
+            if i >= 20 && i % 5 == 0 {
+                let said = usize::try_from((i - 20) / 5 + 1).unwrap_or(usize::MAX);
+                let words = OVERLAY_WORDS.split_whitespace().take(said);
+                circle::words(
+                    &app,
+                    &CircleWords {
+                        first: 0,
+                        words: words.map(str::to_owned).collect(),
+                    },
+                );
+            }
             std::thread::sleep(step);
         }
         if RUN.load(Ordering::SeqCst) == run {
-            overlay::set(&app, OverlayState::Hidden);
+            overlay::dictation_over(&app);
         }
     });
 }
 
-/// Shows one of the overlay's notices as a dictation would: `tooShort`, `silent`, `drowned`,
+/// Shows one of the banners as a dictation would: `tooShort`, `silent`, `drowned`,
 /// `noWords`, `learned`, `noTarget`, `cleanupDidntRun` or `cleanupFellBack`; the cleanup notices
 /// without spending their quiet period.
 pub fn debug_notice(app: &AppHandle, kind: &str) -> Result<(), String> {
     RUN.fetch_add(1, Ordering::SeqCst);
-    let (notice_kind, headline, detail) = match kind {
+    let (headline, detail) = match kind {
         "tooShort" | "silent" | "drowned" | "noWords" => {
             let verdict = match kind {
                 "tooShort" => Verdict::TooShort,
@@ -57,15 +76,13 @@ pub fn debug_notice(app: &AppHandle, kind: &str) -> Result<(), String> {
             };
             let notice = void_dictation::notice(verdict, "MacBook Pro Microphone")
                 .ok_or("the verdict gives no notice")?;
-            (NoticeKind::Problem, notice.title, notice.detail)
+            (notice.title, notice.detail)
         }
         "learned" => (
-            NoticeKind::Done,
             "Learned \u{201C}Marisol\u{201D}".to_owned(),
             "Heard as \u{201C}Mari Sol\u{201D}.".to_owned(),
         ),
         "noTarget" => (
-            NoticeKind::News,
             OfferReason::NoTarget.title(),
             "The words are on the clipboard.".to_owned(),
         ),
@@ -80,21 +97,19 @@ pub fn debug_notice(app: &AppHandle, kind: &str) -> Result<(), String> {
             };
             let notice =
                 cleanup_notice::notice(&engine).ok_or("the sample label gives no notice")?;
-            (NoticeKind::News, notice.title, notice.detail)
+            (notice.title, notice.detail)
         }
         other => {
             return Err(format!("no notice called \"{other}\""));
         }
     };
-    overlay::show_for(
+    banner::show(
         app,
-        OverlayState::Notice {
-            kind: notice_kind,
+        banner::Words {
             headline,
             detail,
             opens: None,
         },
-        Duration::from_secs(3),
     );
     Ok(())
 }

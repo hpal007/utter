@@ -450,15 +450,13 @@ impl Meetings {
             return;
         };
         if let Some(app) = self.app.get() {
-            crate::overlay::tell(
+            crate::banner::show(
                 app,
-                crate::overlay::OverlayState::Notice {
-                    kind: crate::overlay::NoticeKind::News,
+                crate::banner::Words {
                     headline: "This computer slept".into(),
                     detail,
                     opens: None,
                 },
-                std::time::Duration::from_secs(6),
             );
         }
     }

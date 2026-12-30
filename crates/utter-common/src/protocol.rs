@@ -418,7 +418,7 @@ pub enum Command {
     /// Show the recording overlay with fake levels for ten seconds, or hide it.
     #[serde(rename = "debug.overlay")]
     DebugOverlay { show: bool },
-    /// Show one of the overlay's notices, as a dictation would.
+    /// Show one of the banners, as a dictation would.
     #[serde(rename = "debug.notice")]
     DebugNotice { kind: String },
     /// Counts of how each watch for a correction ended ([`CorrectionCounts`]).
@@ -869,6 +869,9 @@ pub struct Model {
     pub size_mb: f64,
     /// Whether it is on this computer: downloaded, or a copy found elsewhere (`found_at`).
     pub installed: bool,
+    /// Whether the one here is an earlier package, which `models.pull` replaces.
+    #[serde(default)]
+    pub update: bool,
     /// Whether it can be downloaded now; `false` for one not published yet.
     #[serde(default = "yes")]
     pub downloadable: bool,

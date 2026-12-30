@@ -1,0 +1,132 @@
+/* Utter's own banner, shaped as the system's notifications are. Its width, its distance from the
+   window's top and right edges and its tallest are `banner.rs`'s too. */
+html,
+body {
+  background: transparent;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+#root {
+  height: 100%;
+  position: relative;
+}
+
+.banner {
+  --banner: rgb(246 246 248 / 0.98);
+  --banner-edge: rgb(0 0 0 / 0.12);
+  --banner-button: rgb(0 0 0 / 0.08);
+  align-items: center;
+  background: var(--banner);
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 0.5px var(--banner-edge),
+    0 10px 24px -8px rgb(0 0 0 / 0.35);
+  box-sizing: border-box;
+  color: var(--ink);
+  cursor: default;
+  display: flex;
+  font: 400 13px / 17px var(--font-ui);
+  gap: 10px;
+  max-height: 140px;
+  padding: 11px 14px 11px 11px;
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  transform: translateX(380px);
+  user-select: none;
+  width: 344px;
+}
+
+.banner.up {
+  transform: none;
+}
+
+.banner img {
+  flex: none;
+  height: 38px;
+  width: 38px;
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.words strong {
+  display: block;
+  font-weight: 600;
+}
+
+.words .detail {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  display: -webkit-box;
+  overflow: hidden;
+}
+
+/* Room for the buttons under it. */
+.asks .detail {
+  -webkit-line-clamp: 3;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.buttons button {
+  appearance: none;
+  background: var(--banner-button);
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  flex: 1;
+  font: 500 13px / 17px var(--font-ui);
+  padding: 5px 10px;
+}
+
+.buttons .yes {
+  background: var(--ink);
+  color: var(--banner);
+}
+
+.buttons button:active {
+  opacity: 0.7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .banner {
+    --banner: rgb(48 49 53 / 0.98);
+    --banner-edge: rgb(255 255 255 / 0.16);
+    --banner-button: rgb(255 255 255 / 0.14);
+  }
+}
+
+:root[data-theme="dark"] .banner {
+  --banner: rgb(48 49 53 / 0.98);
+  --banner-edge: rgb(255 255 255 / 0.16);
+  --banner-button: rgb(255 255 255 / 0.14);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .banner {
+    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* Reduce Motion: a short fade in its place. */
+@media (prefers-reduced-motion: reduce) {
+  .banner {
+    opacity: 0;
+    transform: none;
+    transition: opacity 150ms ease-out;
+  }
+
+  .banner.up {
+    opacity: 1;
+  }
+}

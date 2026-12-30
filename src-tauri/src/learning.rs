@@ -2,10 +2,10 @@
 //! the words went into, learned into the dictionary. The field's text is private: the log gets
 //! counts only.
 
+use crate::banner;
 use crate::context;
 use crate::dictionary::{DictionaryStore, Learned};
 use crate::history::History;
-use crate::overlay::{self, NoticeKind, OverlayState};
 use crate::settings::SettingsStore;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -367,15 +367,13 @@ impl Learning {
             {
                 Learned::Word { word, heard } => {
                     tracing::info!("learned a word from a correction");
-                    overlay::tell(
+                    banner::show(
                         &self.app,
-                        OverlayState::Notice {
-                            kind: NoticeKind::Done,
+                        banner::Words {
                             headline: format!("Learned \u{201C}{word}\u{201D}"),
                             detail: format!("Heard as \u{201C}{heard}\u{201D}."),
                             opens: None,
                         },
-                        Duration::from_secs(3),
                     );
                 }
                 Learned::HeardForm => tracing::info!("a known word gained a way it was heard"),

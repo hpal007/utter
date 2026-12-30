@@ -179,6 +179,7 @@ fn stand_in(
                 detail: "".into(),
                 size_mb: 600.0,
                 installed: true,
+                update: false,
                 downloadable: true,
                 found_at: None,
                 chosen: false,

@@ -1,5 +1,5 @@
 //! Call detection. Every 2 s the apps holding the microphone are read; a call app, a phone call,
-//! or a browser showing a meeting room is offered for recording on the overlay, and a recording
+//! or a browser showing a meeting room is offered for recording in the banner, and a recording
 //! started during a call, from the offer or by hand, stops when the call's app lets go. Runs only
 //! while `ask_to_record_calls` is on. On Windows a browser's meeting is found by its window's
 //! title only, so only Google Meet, in the tab in front.
@@ -13,14 +13,13 @@ use utter_core::meetings::call_apps::{self, CallEndDebounce};
 use utter_core::meetings::urls::meeting_in_window;
 use utter_platform::permissions::{self, Permission, PermissionKind};
 
+use crate::banner;
 use crate::meeting::{Meetings, Refused};
-use crate::overlay::{self, NoticeKind, OverlayState};
+use crate::overlay;
 use crate::settings::SettingsStore;
 
 /// How often the apps holding the microphone are read.
 const SCAN_EVERY: Duration = Duration::from_secs(2);
-/// How long the "Meeting stopped" notice stays up.
-const ENDED_NOTICE: Duration = Duration::from_secs(6);
 
 /// A call app holding the microphone: its canonical id and display name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -262,18 +261,14 @@ fn call_ended(app: &AppHandle, call: &Call) {
     if let Err(error) = meetings.stop() {
         tracing::warn!(%error, "the call's recording did not stop cleanly");
     }
-    if overlay::idle() {
-        overlay::show_for(
-            app,
-            OverlayState::Notice {
-                kind: NoticeKind::News,
-                headline: "Meeting stopped.".into(),
-                detail: format!("The {} call ended.", call.name),
-                opens: None,
-            },
-            ENDED_NOTICE,
-        );
-    }
+    banner::show(
+        app,
+        banner::Words {
+            headline: "Meeting stopped".into(),
+            detail: format!("The {} call ended.", call.name),
+            opens: None,
+        },
+    );
 }
 
 #[cfg(test)]

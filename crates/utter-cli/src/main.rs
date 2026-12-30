@@ -322,7 +322,7 @@ enum DebugPage {
     /// How watching for your correction after a paste ended, counted, and the apps no longer
     /// watched.
     Corrections,
-    /// Show one of the overlay's notices, as a dictation would.
+    /// Show one of the banners, as a dictation would.
     Notice {
         #[arg(value_parser = ["tooShort", "silent", "drowned", "noWords", "learned", "noTarget", "cleanupDidntRun", "cleanupFellBack"])]
         name: String,

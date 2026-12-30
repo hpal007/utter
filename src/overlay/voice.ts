@@ -1,4 +1,4 @@
-/** A voice's loudness as the overlay's U's show it. */
+/** A voice's loudness as the circle's bars show it. */
 
 /** How long the voice is scaled over: between the quietest and loudest of its last 1.5 s, at
  * least `LEAST_SPAN` apart, so speech fills the wave whatever the voice and the room. */

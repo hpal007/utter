@@ -23,6 +23,7 @@ fn main() -> ExitCode {
     let result = models::download(
         &root,
         spec,
+        &utter_engines::asr::Shared::default(),
         &mut |done, total| {
             let percent = done * 100 / total.max(1);
             if percent != last_percent {

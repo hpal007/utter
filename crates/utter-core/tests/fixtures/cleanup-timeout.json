@@ -78,32 +78,5 @@
       "input": -5,
       "expected": 12
     }
-  ],
-  "cue": [
-    {
-      "name": "quick",
-      "input": 2.9,
-      "expected": null
-    },
-    {
-      "name": "three seconds",
-      "input": 3,
-      "expected": "still working"
-    },
-    {
-      "name": "eight seconds",
-      "input": 8.9,
-      "expected": "still working"
-    },
-    {
-      "name": "nine seconds",
-      "input": 9,
-      "expected": "taking longer than usual"
-    },
-    {
-      "name": "a minute",
-      "input": 60,
-      "expected": "taking longer than usual"
-    }
   ]
 }

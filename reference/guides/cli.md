@@ -23,16 +23,18 @@ The app:
   Shortcuts are written as key names.
 - One command talks to the running process over a local socket. Plain text by
   default, `--json` for scripts.
-- The overlay rests as a small pill of tiny U's while nothing goes on;
-  `resting_pill = false` hides it instead.
+- A dictation shows as a circle that rises from the bottom of the screen and,
+  with TinyASR-Utter set to English only, opens into a pill with the words as
+  they are spoken; a recording meeting as the same circle with its time in it, and nothing shows
+  while nothing goes on. Messages and questions come in a banner of Utter's own at the top right.
 - `dictation_sounds` (on by default) plays a short sound once the microphone
   listens and another once it has closed. A dictation thrown away plays no
   second sound.
 - `check_for_updates` (on by default) asks GitHub at launch and once a day
   whether a newer release is out; the menu bar and Settings then say so.
   Nothing is downloaded, and the request carries nothing of yours.
-- `ask_to_record_calls` (on by default) offers a call for recording on the
-  overlay when a call app or a browser meeting room takes the microphone. On
+- `ask_to_record_calls` (on by default) offers a call for recording in the
+  banner when a call app or a browser meeting room takes the microphone. On
   Windows a browser meeting is found by its window's title, so only Google
   Meet, in the tab in front. While it is on, a recording started during a call,
   from the offer, the menu bar, the window, `utter meeting start` or the MCP
@@ -108,7 +110,7 @@ The plumbing:
                                           ├─ hotkeys, audio, speech, cleanup, delivery
                                           ├─ History, dictionary, meetings
                                           ├─ permissions and the keychain (its own identity)
-                                          ├─ overlay window, and the window
+                                          ├─ overlay windows, and the window
                                           │    whose `ask` runs these same answers
                                           └─ settings.toml (owner of writes)
 ```
@@ -123,7 +125,7 @@ the requests about History, the dictionary, meetings and the stats `utter debug`
 
 ### The process
 
-- One background process: the Tauri app, with the overlay, the window and the
+- One background process: the Tauri app, with the overlay's windows, the window and the
   debug window while they are open, and the note pop-up. On the Mac it is a signed bundle
   (`LSUIElement`), so Accessibility and the microphone grant stick
   ([packaging.md](packaging.md)). It is an Accessory app from launch, with
@@ -222,7 +224,7 @@ added to History rows.
 | `utter note [DATE]`, `utter note add <text> [--date DATE]`, `utter note open` | A day's note (today without a date; `today`, `yesterday` or `YYYY-MM-DD`) printed as written, a line added at its end, or the ⌥S pop-up opened on today's |
 | `utter mcp [--dictations] [--writes]` | An MCP server on stdin and stdout for an agent on this computer: `list_meetings` (each meeting's gist, how many of its tasks are open, and its folder by name), `get_meeting` (its tasks by owner, each ticked or not with its due day; its transcript 300 lines at a time with `transcript`), `meeting_status`, `ask_meeting` (as `utter meeting ask`), `upcoming_meetings`, `list_words`, `get_note`, and with `--dictations` `search_dictations` and `get_dictation`; each asks the app as the commands here do, and Utter not running is the tool's answer; with `--writes` also `add_word`, `add_meeting_note`, `add_note` (a line at the end of a day's note), `name_speaker`, `start_meeting`, `stop_meeting` and `rewrite_meeting`, none that deletes. `claude mcp add utter -- utter mcp` adds it to Claude Code; the window's Settings (Connect, under Connections) adds it with `--writes` to Claude Code for every folder (through `claude mcp add --scope user`) and to Claude Desktop (in its `claude_desktop_config.json`, read when it starts). Once the app is updated under a running `utter mcp` and refuses it for an older protocol, it runs the `utter` now at its own path in its place (Unix `exec`, same stdin and stdout), which retries the call and tells the client its tools changed; it does so once per version, so a file still the old one gives the refusal |
 | `utter debug` | The debug window: the stats (words, dictations, pace, apps, and latency per stage with p50, p90 and samples) over the log followed while you dictate or record: local times, the gap since the line before, each dictation and meeting marked, filters, search, scrolling back; `r` reads the stats again. With `--json` or not in a terminal it prints the stats |
-| `utter debug overlay [on\|off]` / `notice <name>` | Shows the recording overlay with made-up levels for ten seconds, or one of its notices |
+| `utter debug overlay [on\|off]` / `notice <name>` | Shows a dictation's circle with made-up levels and words for ten seconds, held and then locked, or one of its banners |
 | `utter debug corrections` | How correction watches ended and the apps no longer watched |
 | `utter debug log [-n N] [-f]` | The end of the app's log file, read from the file, so it works with Utter stopped; `-f` follows it |
 
@@ -286,7 +288,7 @@ lines (`<time>  <LEVEL> <target>: <message> <key>=<value>…`, `logs.ts`).
   that writes it: `config set` goes through the socket; `config edit`
   validates and then asks the process to reload.
 - Keys and enum values are snake_case (`cleanup_engine = "local"`). Dragging
-  the overlay sets `overlay_place = { x = 100, y = 960 }`: where it floats, in
+  a meeting's circle sets `overlay_place = { x = 100, y = 960 }`: where it floats, in
   thousandths of the screen across and down to its edge nearest the screen's
   edge; empty puts it back at the bottom middle. A new file lists only
   settings changed from their defaults, under a short header; `utter config
@@ -294,7 +296,7 @@ lines (`<time>  <LEVEL> <target>: <message> <key>=<value>…`, `logs.ts`).
   comments, order and unknown keys. Settings the app no longer has
   read without a problem and are dropped at its next write. The
   settings and shortcut roles Utter no longer has (`rewrite`, `[[transforms]]`,
-  `live_preview`, `overlay_position`, `terminal`, `paste_again` and the rest) are
+  `live_preview`, `resting_pill`, `terminal`, `paste_again` and the rest) are
   listed in `RETIRED` and `RETIRED_ROLES` in `settings/file.rs`: a file that
   has them reads quietly, is not copied aside, and loses them at its next
   write.
@@ -362,12 +364,11 @@ Dictation's notices name the command that fixes them (`utter models pull
 
 ### The overlay
 
-- Plain TypeScript, no framework: one module drives the capsule's states from
-  the events (`OverlayState`, `OverlayLook`) and keeps
-  `capsule.ts` and its test ([frontend.md](frontend.md)). The window recipe is
-  in [tauri.md](tauri.md) ("The recording overlay").
-- It is a status line only, or the meter's small pill while a dictation
-  records and finishes, and a row of tiny U's, or hidden, while nothing goes on. Whether Utter is
+- Plain TypeScript, no framework: a page each for the circle
+  (`CircleState`, `CircleSound`, `CircleWords`) and the banner (`BannerState`), drawn from those events
+  ([frontend.md](frontend.md)). The window recipe is in [tauri.md](tauri.md)
+  ("The recording overlay").
+- Neither shows while nothing goes on. Whether Utter is
   ready, loading, paused or has a problem is `readiness.rs`, which the menu
   bar's first line reads.
 - It lets clicks through except on a call's offer and a stopped meeting's

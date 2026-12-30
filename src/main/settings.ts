@@ -836,6 +836,11 @@ export class Settings {
       setTip(button, model.downloadable ? `Download, ${size(model.size_mb)}` : "Not published, so it can’t be downloaded");
       button.disabled = busy || !model.downloadable;
       download = button;
+    } else if (action === "update") {
+      const button = iconButton(DOWNLOAD, `Update ${model.label}`, () => void this.pull(model));
+      setTip(button, `Update, ${size(model.size_mb)}. The one here works until then`);
+      button.disabled = busy;
+      download = button;
     }
     let edit: HTMLElement = slot();
     if (added && catalog) {
@@ -990,7 +995,7 @@ export class Settings {
         const back = plainButton("Reset", () => void this.set(key, ""));
         back.disabled = !moved;
         // Reset is gray when there is nothing to put back, and the line says why.
-        return setting(label, moved ? sub : "Drag the overlay anywhere. It is at the bottom centre now.", back);
+        return setting(label, moved ? sub : "Drag a meeting's circle anywhere. It is at the bottom centre now.", back);
       }
       case API_KEY:
         return this.keyRow(known, label);

@@ -190,6 +190,7 @@ pub(crate) fn models_list(app: &App) -> Exit {
         let mark = if model.chosen { "*" } else { " " };
         let state = match (model.installed, &model.found_at, model.downloadable) {
             (true, Some(_), _) => "found",
+            (true, None, _) if model.update => "update out",
             (true, None, _) => "downloaded",
             (false, _, true) => "-",
             (false, _, false) => "not yet",
@@ -209,6 +210,12 @@ pub(crate) fn models_list(app: &App) -> Exit {
                 model.id
             );
             let rows = out.rows(&found, under.len(), under.len());
+            for row in out.commands(&rows) {
+                println!("{under}{row}");
+            }
+        } else if model.update {
+            let newer = format!("`utter models pull {}` gets its newer package.", model.id);
+            let rows = out.rows(&newer, under.len(), under.len());
             for row in out.commands(&rows) {
                 println!("{under}{row}");
             }

@@ -5,9 +5,10 @@ import { defineConfig } from "vite";
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
-  // The overlay, the window, the debug window, the note pop-up and onboarding (frontend.md).
+  // The circle, the banner, the window, the debug window, the note pop-up and onboarding (frontend.md).
   input: {
-    overlay: resolve(import.meta.dirname, "overlay.html"),
+    circle: resolve(import.meta.dirname, "circle.html"),
+    banner: resolve(import.meta.dirname, "banner.html"),
     main: resolve(import.meta.dirname, "main.html"),
     debug: resolve(import.meta.dirname, "debug.html"),
     note: resolve(import.meta.dirname, "note.html"),

@@ -1,4 +1,4 @@
-//! The time the recording capsule shows: how long the recording has run.
+//! The time a recording meeting's circle shows: how long the recording has run.
 
 /// `seconds` as minutes and seconds, "0:07" or "12:05"; past an hour, "1:02:03". Never
 /// negative.

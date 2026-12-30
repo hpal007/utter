@@ -1,4 +1,4 @@
-//! The recording capsule's level meter, from each buffer's RMS: it tracks the room's noise floor
+//! The recording circle's level meter, from each buffer's RMS: it tracks the room's noise floor
 //! and the voice's peak so the room reads as nothing, speech shows above it, and the level stays
 //! in 0..=1.
 

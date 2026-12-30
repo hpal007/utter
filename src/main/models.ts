@@ -100,6 +100,7 @@ function usedFor(model: Model, settings: Map<string, unknown>): string | null {
 
 /** A model's status in its table: in use, on this computer, or not downloaded. */
 export function modelStatus(row: ModelRow): string {
+  if (row.model.update) return row.job ? `${row.job}, update ready` : "Update ready";
   if (row.inUse && row.model.installed) return row.job ?? "In use";
   // A copy kept in another Utter's folder can't be deleted from here, so the status says whose.
   if (row.model.installed && row.model.found_at) return "In another Utter";
@@ -107,9 +108,10 @@ export function modelStatus(row: ModelRow): string {
 }
 
 /** The first of a row's icon buttons: Stop while `pulling` (the model downloading, if any) is
- * this one, Download while it is not on this computer, none once it is. */
-export function downloadAction(model: Model, pulling: string | null): "stop" | "download" | null {
+ * this one, Download while it is not on this computer, Update while a newer one is out, else none. */
+export function downloadAction(model: Model, pulling: string | null): "stop" | "download" | "update" | null {
   if (pulling === model.id) return "stop";
+  if (model.update) return "update";
   return model.installed ? null : "download";
 }
 

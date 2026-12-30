@@ -107,7 +107,7 @@ pub enum OfferReason {
 }
 
 impl OfferReason {
-    /// Whether the overlay says the words were kept: not when there was no text field to paste
+    /// Whether the banner says the words were kept: not when there was no text field to paste
     /// into, where the clipboard is the plain outcome.
     pub fn noticed(&self) -> bool {
         !matches!(

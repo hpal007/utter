@@ -81,13 +81,10 @@ pub struct Settings {
     pub context_awareness: bool,
     /// Light or dark appearance of the overlay and windows.
     pub appearance: Appearance,
-    /// Where the overlay floats on its screen, where it was last dropped; `None` for the bottom
+    /// Where a meeting's circle floats on its screen, where it was last dropped; `None` for the bottom
     /// middle.
     pub overlay_place: Option<OverlayPlace>,
-    /// Whether the overlay rests as a small pill of tiny U's while nothing goes on (on by default),
-    /// or hides.
-    pub resting_pill: bool,
-    /// Whether a detected call is offered for recording on the overlay (on by default).
+    /// Whether a detected call is offered for recording in the banner (on by default).
     pub ask_to_record_calls: bool,
     /// Whether GitHub is asked once a day if a new version is out (on by default).
     pub check_for_updates: bool,
@@ -150,8 +147,7 @@ pub enum MeetingSummarySource {
 
 /// Where the overlay floats on its screen, in thousandths of the screen's usable area: `x` the
 /// overlay's middle across, `y` down to its edge nearest the screen's edge (its bottom edge in the
-/// lower half, its top edge in the upper half), so it grows away from that edge. Kept as a share
-/// of the screen, so it lands in the same place on a screen of another size.
+/// lower half, its top edge in the upper half). Kept as a share of the screen, so it lands in the same place on a screen of another size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct OverlayPlace {
@@ -163,18 +159,9 @@ impl OverlayPlace {
     /// The most either takes: the whole width or height.
     pub const WHOLE: u16 = 1000;
 
-    /// The top and bottom fifth of the screen, where the overlay lies flat.
-    pub const FLAT_BAND: u16 = Self::WHOLE / 5;
-
     /// Whether the overlay sits in the upper half and so grows down from its top edge.
     pub fn in_upper_half(self) -> bool {
         self.y < Self::WHOLE / 2
-    }
-
-    /// Whether the overlay sits away from the top and bottom fifth of the screen (on a side, or
-    /// in the middle), where a dictation's or a meeting's pill stands up.
-    pub fn stands(self) -> bool {
-        self.y > Self::FLAT_BAND && self.y < Self::WHOLE - Self::FLAT_BAND
     }
 }
 
@@ -365,7 +352,6 @@ impl Default for Settings {
             context_awareness: true,
             appearance: Appearance::default(),
             overlay_place: None,
-            resting_pill: true,
             ask_to_record_calls: true,
             check_for_updates: true,
             meeting_model: None,
@@ -418,17 +404,6 @@ mod tests {
         assert!(address("cloud_provider = \"opnai\"").is_err());
         let own = "cloud_provider = \"custom\"\ncloud_base_url = \"https://llm.example.com/v1/\"";
         assert_eq!(address(own).as_deref(), Ok("https://llm.example.com/v1"));
-    }
-
-    #[test]
-    fn the_overlay_stands_up_away_from_the_top_and_bottom_fifth() {
-        let at = |y| super::OverlayPlace { x: 500, y };
-        assert!(!at(150).stands());
-        assert!(!at(200).stands());
-        assert!(at(201).stands());
-        assert!(at(500).stands());
-        assert!(!at(800).stands());
-        assert!(!at(960).stands());
     }
 
     use super::*;

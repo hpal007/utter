@@ -81,6 +81,14 @@ impl Whole {
         }
     }
 
+    /// TinyASR, the only one that gives words while someone speaks.
+    pub(super) fn tiny(&self) -> Option<&Tiny> {
+        match &self.0 {
+            Model::Cohere(_) => None,
+            Model::Tiny(tiny) => Some(tiny),
+        }
+    }
+
     /// The model's name, in log lines.
     fn name(&self) -> &'static str {
         match self.0 {

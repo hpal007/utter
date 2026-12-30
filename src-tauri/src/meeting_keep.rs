@@ -1,5 +1,5 @@
 //! Keep or Discard for a meeting that stops short or silent. A meeting under a minute, or one in
-//! which speech detection heard nobody at any length, is not written up at Stop: the overlay asks
+//! which speech detection heard nobody at any length, is not written up at Stop: the banner asks
 //! Keep or Discard first. Keep writes it up; Discard moves it to the Trash and puts its notes
 //! back for the next meeting; no answer in 30 s keeps it, so ignoring the question loses nothing.
 
@@ -12,8 +12,9 @@ use utter_core::dictation::recording_clock;
 use utter_core::meetings::{MeetingRecord, stamp};
 use utter_engines::vad;
 
+use crate::banner;
 use crate::meeting::{Meetings, NotesEvent};
-use crate::overlay::{self, NoticeKind, OverlayState};
+use crate::overlay;
 
 /// A meeting shorter than this asks whether to keep it.
 pub const ASK_UNDER_SECONDS: f64 = 60.0;
@@ -21,10 +22,6 @@ pub const ASK_UNDER_SECONDS: f64 = 60.0;
 pub const ANSWER_TIME: Duration = Duration::from_secs(30);
 /// How much of a half speech detection reads at a time, at 16 kHz: 30 s.
 const SCAN_SAMPLES: usize = 16_000 * 30;
-/// How often a question waiting for a dictation to end looks again.
-const DICTATION_POLL: Duration = Duration::from_millis(250);
-/// How long a failed Discard is said for, at least.
-const NOT_DISCARDED_NOTICE: Duration = Duration::from_secs(6);
 
 /// Why a stopped meeting is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +33,7 @@ pub enum Doubt {
 }
 
 impl Doubt {
-    /// The words the overlay's question starts with.
+    /// The words the question starts with.
     pub fn headline(self) -> &'static str {
         match self {
             Self::Short => "Short meeting",
@@ -86,11 +83,6 @@ impl Asking {
         }
     }
 
-    /// Whether the meeting `id` is the one asked about.
-    pub fn is_asked(&self, id: &str) -> bool {
-        self.lock().as_ref().is_some_and(|asked| asked.id == id)
-    }
-
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Asked>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -124,36 +116,24 @@ pub fn write_up_or_ask(app: AppHandle, id: String, seconds: f64, notes_event: Op
     }
 }
 
-/// Shows the question for `asked` once no dictation shows, and keeps the meeting once
-/// [`ANSWER_TIME`] passes unanswered after that. A meeting asked about before and not answered
-/// is kept.
+/// Shows the question for `asked`, and keeps the meeting once [`ANSWER_TIME`] passes unanswered. A
+/// meeting asked about before and not answered is kept.
 fn ask(app: &AppHandle, asked: Asked, doubt: Doubt, seconds: f64) {
     let meetings = app.state::<Arc<Meetings>>();
     let id = asked.id.clone();
     if let Some(earlier) = meetings.asking().ask(asked) {
         tracing::info!(meeting = %earlier.id, "another meeting is asked about; this one is kept");
+        overlay::withdraw_keep_question(app, &earlier.id);
         keep(app, &earlier);
     }
     tracing::info!(meeting = %id, ?doubt, seconds, "asking whether to keep the meeting");
-    let question = OverlayState::KeepMeeting {
-        id: id.clone(),
-        headline: doubt.headline().into(),
-        clock: recording_clock::text(seconds.max(0.0).floor() as i64),
-    };
+    let clock = recording_clock::text(seconds.max(0.0).floor() as i64);
+    overlay::ask_keep(app, &id, doubt.headline(), &clock);
     let handle = app.clone();
     let timed = id.clone();
     let timer = std::thread::Builder::new()
         .name("utter-meeting-keep-timer".into())
         .spawn(move || {
-            // A dictation on screen is not covered; the question waits for it to end.
-            while overlay::dictating() {
-                std::thread::sleep(DICTATION_POLL);
-            }
-            // Kept meanwhile, because another meeting is asked about: nothing to show.
-            if !handle.state::<Arc<Meetings>>().asking().is_asked(&timed) {
-                return;
-            }
-            overlay::ask_keep(&handle, question);
             std::thread::sleep(ANSWER_TIME);
             if answer(&handle, &timed, Answer::Keep) {
                 tracing::info!(meeting = %timed, "no answer; the meeting is kept");
@@ -196,22 +176,20 @@ fn keep(app: &AppHandle, asked: &Asked) {
 }
 
 /// Moves the meeting to the Trash and puts its notes back; one that could not be moved is kept
-/// and written up, and the overlay says why.
+/// and written up, and the banner says why.
 fn discard(app: &AppHandle, asked: &Asked) {
     let meetings = app.state::<Arc<Meetings>>();
     match meetings.discard(asked, utter_platform::trash::trash) {
         Ok(()) => {}
         Err(why) => {
             tracing::warn!(meeting = %asked.id, %why, "the meeting was not discarded; it is kept");
-            overlay::tell(
+            banner::show(
                 app,
-                OverlayState::Notice {
-                    kind: NoticeKind::Problem,
-                    headline: "The meeting was not discarded.".into(),
+                banner::Words {
+                    headline: "The meeting was not discarded".into(),
                     detail: format!("{why} It is kept and written up."),
                     opens: None,
                 },
-                NOT_DISCARDED_NOTICE,
             );
             keep(app, asked);
         }
@@ -338,7 +316,6 @@ mod tests {
         let asking = Asking::default();
         asking.ask(asked("a"));
         assert_eq!(asking.ask(asked("b")), Some(asked("a")));
-        assert!(!asking.is_asked("a") && asking.is_asked("b"));
         assert_eq!(asking.answered("a"), None);
         assert_eq!(asking.answered("b"), Some(asked("b")));
     }

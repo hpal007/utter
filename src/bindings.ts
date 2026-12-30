@@ -23,7 +23,7 @@ export const commands = {
 	 * shows the name instead.
 	 */
 	appIcon: (app: string, options?: InvokeOptions) => __TAURI_INVOKE<number[] | null>("app_icon", { app }, options),
-	/** The overlay's look and place, as the settings say. */
+	/** The look, as the settings say. */
 	overlayLook: (options?: InvokeOptions) => typedError<OverlayLook, string>(__TAURI_INVOKE("overlay_look", undefined, options)),
 	/** The pop-up's Esc and ×: hide it, its note already saved. */
 	noteHide: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("note_hide", undefined, options)),
@@ -42,50 +42,28 @@ export const commands = {
 	 * not their write-ups.
 	 */
 	noteMeetingNotes: (date: string, options?: InvokeOptions) => typedError<DayMeetingNotes[], string>(__TAURI_INVOKE("note_meeting_notes", { date }, options)),
+	/** The page reports how tall it drew the banner, in points, for the pointer check. */
+	bannerHeight: (height: number | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("banner_height", { height }, options)),
+	/** A click on the message `id`: puts it away, and opens the page that fixes it when it names one. */
+	bannerClick: (id: number, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("banner_click", { id }, options)),
+	/** A click on one of the question `id`'s buttons. */
+	bannerAnswer: (id: number, yes: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("banner_answer", { id, yes }, options)),
 	/**
-	 * The webview reports the panel it draws, in points, so the pointer is tested against it and
-	 * the window kept on screen: its size, corner radius and `margin` from the window's edges.
+	 * A press on a meeting's circle: while the button is held it follows the pointer, and dropped, it
+	 * stays there, which `overlay_place` keeps; one that does not move opens the live transcript.
 	 */
-	overlayCapsule: (width: number | null, height: number | null, radius: number | null, margin: number | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_capsule", { width, height, radius, margin }, options)),
-	/** The page is listening: it gets what rests now, sent before it could hear it. */
-	overlayReady: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_ready", undefined, options)),
-	/** A click on Record in a call's offer. */
-	overlayCallRecord: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_call_record", undefined, options)),
-	/** A click on the cross in a call's offer: declines the call. */
-	overlayCallDecline: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_call_decline", undefined, options)),
-	/** A click on ✓ in a hands-free dictation: stops it and types the words. */
-	overlayDictationFinish: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_dictation_finish", undefined, options)),
-	/** A click on ✕ in a hands-free dictation: throws it away. */
-	overlayDictationDiscard: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_dictation_discard", undefined, options)),
-	/** A click on Keep in a stopped meeting's question: it is written up. */
-	overlayMeetingKeep: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_meeting_keep", { id }, options)),
-	/** A click on Discard in a stopped meeting's question: it goes to the Trash. */
-	overlayMeetingDiscard: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_meeting_discard", { id }, options)),
-	/**
-	 * A press on the overlay: while the button is held, the window follows the pointer; dropped,
-	 * it stays there, which `overlay_place` then keeps. True when the press moved it, false for a
-	 * click.
-	 */
-	overlayDrag: (options?: InvokeOptions) => typedError<boolean, string>(__TAURI_INVOKE("overlay_drag", undefined, options)),
-	/** A click on a notice: hides it, and opens the page that fixes it when it names one. */
-	overlayNoticeClick: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_notice_click", undefined, options)),
-	/** A click on ✕ in a meeting's refusal. */
-	overlayRefusalClose: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_refusal_close", undefined, options)),
-	/**
-	 * A click on the button in a meeting's refusal: the OS's microphone page, after which the call is
-	 * offered again, or another try.
-	 */
-	overlayRefusalFix: (fix: Fix, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_refusal_fix", { fix }, options)),
-	/** A click on the meeting's pill: the live transcript. */
-	overlayMeetingOpen: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("overlay_meeting_open", undefined, options)),
+	circlePress: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("circle_press", undefined, options)),
 };
 
 /** Events */
 export const events = {
+	bannerState: makeEvent<BannerState_Serialize, BannerState_Deserialize>("banner-state"),
+	circleSound: makeEvent<CircleSound, CircleSound>("circle-sound"),
+	circleState: makeEvent<CircleState, CircleState>("circle-state"),
+	circleWords: makeEvent<CircleWords, CircleWords>("circle-words"),
 	meetingDeleted: makeEvent<MeetingDeleted_Serialize, MeetingDeleted_Deserialize>("meeting-deleted"),
 	meetingRecording: makeEvent<MeetingRecording_Serialize, MeetingRecording_Deserialize>("meeting-recording"),
 	overlayLook: makeEvent<OverlayLook, OverlayLook>("overlay-look"),
-	overlayState: makeEvent<OverlayState_Serialize, OverlayState_Deserialize>("overlay-state"),
 };
 
 /** Built-in Tauri events */
@@ -206,6 +184,33 @@ export type AppShareInfo_Serialize = {
 
 /**  Light or dark: follow the system, or force one. */
 export type Appearance = "system" | "light" | "dark";
+
+/**  The banner drawn: its words and a question's buttons, or not `up` as it slides away. */
+export type BannerState = BannerState_Serialize | BannerState_Deserialize;
+
+/**  The banner drawn: its words and a question's buttons, or not `up` as it slides away. */
+export type BannerState_Deserialize = {
+	up: boolean,
+	id: number,
+	headline: string,
+	detail: string,
+	buttons?: Buttons | null,
+};
+
+/**  The banner drawn: its words and a question's buttons, or not `up` as it slides away. */
+export type BannerState_Serialize = {
+	up: boolean,
+	id: number,
+	headline: string,
+	detail: string,
+	buttons: Buttons | null,
+};
+
+/**  A question's two buttons. */
+export type Buttons = {
+	no: string,
+	yes: string,
+};
 
 /**
  *  What `calendar.next` answers: whether Utter may read the calendar, and the meetings not
@@ -334,6 +339,38 @@ export type Check_Serialize = {
 	 *  every page counts the same things to fix.
 	 */
 	blocks_dictation: boolean,
+};
+
+/**
+ *  The newest levels, 0.0..=1.0: you, and the call in a meeting (a dictation's is the same
+ *  twice); and how long a meeting has run, "12:04".
+ */
+export type CircleSound = {
+	you: number | null,
+	them: number | null,
+	clock: string,
+};
+
+/**
+ *  The circle drawn: up or on its way out, what it records, and how it comes: `rises` from the
+ *  screen's edge, or grows in the place it was dropped. `base` is how far its bottom sits from the
+ *  window's, in points. A new `arrival` is a new place, where it comes in afresh.
+ */
+export type CircleState = {
+	up: boolean,
+	look: Look,
+	rises: boolean,
+	base: number | null,
+	arrival: number,
+};
+
+/**
+ *  The newest words of a dictation while it is spoken, which the circle opens into a pill for; `first`
+ *  is how many came before them. Each time all of them, as the newest may change.
+ */
+export type CircleWords = {
+	first: number,
+	words: string[],
 };
 
 export type CleanupEffectInfo = {
@@ -798,7 +835,7 @@ export type Command_Deserialize =
 { cmd: "debug.overlay"; args: {
 	show: boolean,
 } } | 
-/**  Show one of the overlay's notices, as a dictation would. */
+/**  Show one of the banners, as a dictation would. */
 { cmd: "debug.notice"; args: {
 	kind: string,
 } } | 
@@ -1272,7 +1309,7 @@ export type Command_Serialize =
 { cmd: "debug.overlay"; args: {
 	show: boolean,
 } } | 
-/**  Show one of the overlay's notices, as a dictation would. */
+/**  Show one of the banners, as a dictation would. */
 { cmd: "debug.notice"; args: {
 	kind: string,
 } } | 
@@ -1787,6 +1824,13 @@ export type Login = {
 	state: string,
 };
 
+/**  What the circle records. */
+export type Look = 
+/**  A dictation while its key is held. */
+"held" | 
+/**  A dictation no key is held for. */
+"locked" | "meeting";
+
 /**
  *  A meeting's recording, as `meeting.audio` answers: the path of your side's half and of the
  *  far side's, each `None` when it is not kept.
@@ -2116,6 +2160,8 @@ export type Model_Deserialize = {
 	size_mb: number,
 	/**  Whether it is on this computer: downloaded, or a copy found elsewhere (`found_at`). */
 	installed: boolean,
+	/**  Whether the one here is an earlier package, which `models.pull` replaces. */
+	update?: boolean,
 	/**  Whether it can be downloaded now; `false` for one not published yet. */
 	downloadable?: boolean,
 	/**  A copy found outside the models folder, imported when it is used. */
@@ -2137,6 +2183,8 @@ export type Model_Serialize = {
 	size_mb: number,
 	/**  Whether it is on this computer: downloaded, or a copy found elsewhere (`found_at`). */
 	installed: boolean,
+	/**  Whether the one here is an earlier package, which `models.pull` replaces. */
+	update: boolean,
 	/**  Whether it can be downloaded now; `false` for one not published yet. */
 	downloadable: boolean,
 	/**  A copy found outside the models folder, imported when it is used. */
@@ -2238,111 +2286,10 @@ export type NotesEvent = {
 	endMs: number,
 };
 
-/**  What a notice tells: a problem's headline is drawn in the late colour. */
-export type NoticeKind = 
-/**  Something went as hoped: a word was learned. */
-"done" | 
-/**  Something to know that needs nothing: a meeting stopped, another microphone is used. */
-"news" | 
-/**  Something went wrong, and usually what to do about it. */
-"problem";
-
-/**
- *  The settings the overlay draws with: its look and the capsule's place. Sent to every window
- *  after every settings change, so the window and the note pop-up follow the theme too.
- */
+/**  The look every window draws with, sent to them all after every settings change. */
 export type OverlayLook = {
 	appearance: Appearance,
-	/**
-	 *  The overlay floats in the screen's upper half, so it sits against the window's top edge
-	 *  and grows down; else against its bottom edge, growing up.
-	 */
-	top: boolean,
-	/**
-	 *  The overlay sits on a side or in the middle (`OverlayPlace::stands`), so a dictation's
-	 *  and a meeting's pill stand up; everything else lies flat wherever it is.
-	 */
-	standing: boolean,
 };
-
-/**  What the overlay shows. */
-export type OverlayState = OverlayState_Serialize | OverlayState_Deserialize;
-
-/**  What the overlay shows. */
-export type OverlayState_Deserialize = { phase: "hidden" } | 
-/**
- *  Nothing goes on: a small pill of tiny U's. With the pointer on it (`pointed`) it says the key
- *  that dictates, held (`hold`) or pressed; `None` with neither set or for a key with no name.
- */
-{ phase: "resting"; key?: string | null; hold: boolean; pointed: boolean } | 
-/**
- *  `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07"; `hands_free` when
- *  no key is held for it (the Toggle key, or a double tap), so the pill offers ✕ and ✓.
- */
-{ phase: "listening"; level: number | null; clock: string; hands_free: boolean } | 
-/**  `note` says a slow cleanup is still going. */
-{ phase: "transcribing"; note?: string | null } | 
-/**
- *  Something said in a few words; `kind` picks its mark. With `opens`, a click on it opens
- *  that page of the window (`main_window::open_on`), where the problem is fixed.
- */
-{ phase: "notice"; kind: NoticeKind; headline: string; detail: string; opens?: string | null } | 
-/**  A call was noticed: Record, a cross and a ring that runs out in [`CALL_OFFER_TIME`]. */
-{ phase: "callOffer"; name: string } | 
-/**
- *  A meeting did not start: `why`, a cross and the button that sees to it. Up until it is
- *  pressed, a meeting records, or the call ends ([`meeting_refused`]).
- */
-{ phase: "meetingRefused"; why: string; fix: Fix } | 
-/**
- *  A meeting records: how long, "12:04", and each side's level, 0.0..=1.0, you (the
- *  microphone) and them (the call). Shown whenever nothing else is; a click on it opens the
- *  live transcript.
- */
-{ phase: "meeting"; clock: string; you: number | null; them: number | null } | 
-/**
- *  The meeting `id` stopped short or silent: "Short meeting · 0:12" (`headline` · `clock`),
- *  Keep and Discard (`meeting_keep`).
- */
-{ phase: "keepMeeting"; id: string; headline: string; clock: string };
-
-/**  What the overlay shows. */
-export type OverlayState_Serialize = { phase: "hidden" } | 
-/**
- *  Nothing goes on: a small pill of tiny U's. With the pointer on it (`pointed`) it says the key
- *  that dictates, held (`hold`) or pressed; `None` with neither set or for a key with no name.
- */
-{ phase: "resting"; key: string | null; hold: boolean; pointed: boolean } | 
-/**
- *  `level` is 0.0..=1.0; `clock` is how long the recording has run, "0:07"; `hands_free` when
- *  no key is held for it (the Toggle key, or a double tap), so the pill offers ✕ and ✓.
- */
-{ phase: "listening"; level: number | null; clock: string; hands_free: boolean } | 
-/**  `note` says a slow cleanup is still going. */
-{ phase: "transcribing"; note: string | null } | 
-/**
- *  Something said in a few words; `kind` picks its mark. With `opens`, a click on it opens
- *  that page of the window (`main_window::open_on`), where the problem is fixed.
- */
-{ phase: "notice"; kind: NoticeKind; headline: string; detail: string; opens: string | null } | 
-/**  A call was noticed: Record, a cross and a ring that runs out in [`CALL_OFFER_TIME`]. */
-{ phase: "callOffer"; name: string } | 
-/**
- *  A meeting did not start: `why`, a cross and the button that sees to it. Up until it is
- *  pressed, a meeting records, or the call ends ([`meeting_refused`]).
- */
-{ phase: "meetingRefused"; why: string; fix: Fix } | 
-/**
- *  A meeting records: how long, "12:04", and each side's level, 0.0..=1.0, you (the
- *  microphone) and them (the call). Shown whenever nothing else is; a click on it opens the
- *  live transcript.
- */
-{ phase: "meeting"; clock: string; you: number | null; them: number | null } | 
-/**
- *  The meeting `id` stopped short or silent: "Short meeting · 0:12" (`headline` · `clock`),
- *  Keep and Discard (`meeting_keep`).
- */
-{ phase: "keepMeeting"; id: string; headline: string; clock: string };
 
 /**  Words and dictations over a period. */
 export type PeriodInfo = {

@@ -1,5 +1,5 @@
-//! TinyASR-Utter (speech.md, "TinyASR-Utter"): a helper program of its own, as its code
-//! and weights are GPL-3.0 and Utter's are not. The program comes in the model's package and is
+//! TinyASR-Utter (speech.md, "TinyASR-Utter"): a helper program of its own, as it and
+//! its Hindi pack are GPL-3.0 and Utter is not. The program comes in the model's package and is
 //! not in this repo. Audio goes to its stdin and text comes back on its stdout; it ends when its
 //! stdin closes, so it never outlives the app.
 
@@ -28,6 +28,8 @@ pub const TINY_FILES: [&str; 4] = [PROGRAM, "en.tzf", "hi.tzf", "silero_vad.onnx
 const READY_LIMIT: Duration = Duration::from_secs(60);
 /// How long a read may take beyond its audio's own length, of which it needs a small part.
 const READ_SLACK: Duration = Duration::from_secs(10);
+/// The same for a stretch of someone still speaking, which the whole read may be waiting behind.
+const LIVE_SLACK: Duration = Duration::from_secs(3);
 
 /// TinyASR, loaded: one read at a time, each a small part of the audio's length.
 pub(super) struct Tiny {
@@ -43,6 +45,10 @@ pub(super) struct Tiny {
 /// it ends.
 struct Program {
     tree: Tree,
+    /// Whether it gives words while someone speaks, as packages before it do not.
+    gives_live: bool,
+    /// Whether it was told to begin since it started.
+    live: bool,
     /// Requests for the thread that holds the helper's pipes, and its answers in turn, the first
     /// being "ready". A pipe has no time limit of its own, so only that thread waits on one.
     requests: Sender<Vec<u8>>,
@@ -98,20 +104,99 @@ impl Tiny {
         language: &str,
         hotwords: &str,
     ) -> Result<String, String> {
+        let head = format!("{} {}{hotwords}", pack(language), samples.len());
+        let limit = self.read_slack + length(samples);
+        self.with(|program| program.ask(&head, samples, limit))
+            .map(ended)
+    }
+
+    /// Begins giving the words of someone speaking `language`, listening for `hotwords` as
+    /// [`Self::read`] does; false when there are none to show. Only the English pack's are: the Hindi
+    /// one writes Hindi nobody said for a moment in 43 of 96 English dictations.
+    pub(super) fn begin_live(&self, language: &str, hotwords: &str) -> Result<bool, String> {
+        let pack = pack(language);
+        if pack != "en" {
+            return Ok(false);
+        }
+        self.with(|program| {
+            if program.gives_live {
+                program.ask(&format!("begin {pack}{hotwords}"), &[], LIVE_SLACK)?;
+                program.live = true;
+            }
+            Ok(program.live)
+        })
+    }
+
+    /// Hears the next `samples` of the one speaking: all the words so far, the newest of which may
+    /// still change.
+    pub(super) fn hear_live(&self, samples: &[f32]) -> Result<String, String> {
+        self.with(|program| {
+            if !program.live {
+                return Ok(Err("the TinyASR helper was started again meanwhile".into()));
+            }
+            let head = format!("more {}", samples.len());
+            let limit = LIVE_SLACK + length(samples);
+            program.ask(&head, samples, limit).map(Ok)
+        })?
+    }
+
+    /// The one speaking is done, or is not listened to any more.
+    pub(super) fn end_live(&self) {
+        let ended = self.with(|program| {
+            if std::mem::take(&mut program.live) {
+                program.ask("end", &[], LIVE_SLACK)?;
+            }
+            Ok(())
+        });
+        if let Err(error) = ended {
+            tracing::warn!(error, "the TinyASR helper's live words not ended");
+        }
+    }
+
+    /// Does `work` with the helper stopped, then starts it again from what is in the folder now.
+    pub(super) fn while_stopped<T>(&self, work: impl FnOnce() -> T) -> T {
+        let mut slot = self.program.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(mut program) = slot.take() {
+            program.tree.kill();
+            // Its files are free only once it has ended.
+            let _ = program.tree.child().wait();
+        }
+        let done = work();
+        // Not started, the next read tries again and says why.
+        *slot = Program::start(&self.model_dir, self.threads, self.ready_limit)
+            .map_err(|error| tracing::warn!(error, "the TinyASR helper not started again"))
+            .ok();
+        done
+    }
+
+    /// Has the helper do `work`, started again if it has ended; after an `Err` it is stopped.
+    fn with<T>(&self, work: impl FnOnce(&mut Program) -> Result<T, String>) -> Result<T, String> {
         let mut slot = self.program.lock().unwrap_or_else(PoisonError::into_inner);
         let running = slot
             .take()
             .and_then(|mut program| program.is_running().then_some(program));
-        let program = match running {
+        let mut program = match running {
             Some(program) => program,
             None => Program::start(&self.model_dir, self.threads, self.ready_limit)?,
         };
-        let limit = self.read_slack
-            + Duration::from_secs_f64(samples.len() as f64 / f64::from(SAMPLE_RATE));
-        let text = program.read(samples, pack(language), hotwords, limit)?;
+        let done = work(&mut program)?;
         *slot = Some(program);
-        Ok(text)
+        Ok(done)
     }
+}
+
+/// `text` with a full stop at its end where TinyASR wrote "...", as its English pack does when it
+/// takes the speaker to be mid-sentence: whoever let go of the key had finished.
+fn ended(text: String) -> String {
+    match text.strip_suffix("...") {
+        Some(said) if !said.is_empty() => format!("{said}."),
+        _ => text,
+    }
+}
+
+/// How long `samples` last.
+fn length(samples: &[f32]) -> Duration {
+    Duration::from_secs_f64(samples.len() as f64 / f64::from(SAMPLE_RATE))
 }
 
 /// The pack that reads `language`. Detect takes the Hindi one: it writes English in Latin letters
@@ -137,8 +222,10 @@ impl Program {
         };
         let (requests, asked) = mpsc::channel();
         let (answer, answers) = mpsc::channel();
-        let program = Self {
+        let mut program = Self {
             tree,
+            gives_live: false,
+            live: false,
             requests,
             answers,
         };
@@ -148,6 +235,10 @@ impl Program {
             .map_err(|e| format!("no thread for the TinyASR helper: {e}"))?;
         match program.answer(limit)?.as_str() {
             "ready" => Ok(program),
+            "ready live" => {
+                program.gives_live = true;
+                Ok(program)
+            }
             other => Err(format!(
                 "the TinyASR helper said \"{other}\", not \"ready\""
             )),
@@ -158,16 +249,10 @@ impl Program {
         matches!(self.tree.try_wait(), Ok(None))
     }
 
-    /// The text of `samples`; `Err` when the helper failed or gave none within `limit`. After an
-    /// `Err` the program is dropped, which stops it.
-    fn read(
-        &self,
-        samples: &[f32],
-        pack: &str,
-        hotwords: &str,
-        limit: Duration,
-    ) -> Result<String, String> {
-        let mut request = format!("{pack} {}{hotwords}\n", samples.len()).into_bytes();
+    /// The answer to the request `head` with `samples` after it; `Err` when the helper failed or gave
+    /// none within `limit`. After an `Err` the program is dropped, which stops it.
+    fn ask(&self, head: &str, samples: &[f32], limit: Duration) -> Result<String, String> {
+        let mut request = format!("{head}\n").into_bytes();
         request.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
         // Refused only once the thread has ended, whose last answer then says why.
         let _ = self.requests.send(request);
@@ -234,6 +319,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_read_that_ends_in_dots_ends_in_a_full_stop() {
+        let ends = |text: &str| ended(text.to_owned());
+        assert_eq!(ends("Check the logs also..."), "Check the logs also.");
+        assert_eq!(ends("Wait... what?"), "Wait... what?");
+        assert_eq!(ends("Is it done?"), "Is it done?");
+        assert_eq!(ends("..."), "...");
+        assert_eq!(ends(""), "");
+    }
+
+    #[test]
     fn only_english_takes_the_english_pack() {
         assert_eq!(pack("en"), "en");
         assert_eq!(pack("hi"), "hi");
@@ -261,6 +356,75 @@ mod tests {
             |slot: &mut Option<Program>| slot.as_mut().unwrap().tree.child().wait().unwrap();
         ended(&mut tiny.program.lock().unwrap());
         assert_eq!(tiny.read(&[], "en", "").unwrap(), "heard");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Words while speaking come only from a helper that says it has them, in English, and end when it
+    /// is started again, which the whole read after them does not mind.
+    #[cfg(unix)]
+    #[test]
+    fn live_words_come_from_a_helper_that_has_them_in_english() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("utter-engines-tiny-live-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(crate::models::PACKAGE_HASH_FILE), "").unwrap();
+        let program = dir.join(PROGRAM);
+        // Answers each line with itself, and ends at `en 0`.
+        let load = |ready: &str| {
+            let script = format!(
+                "#!/bin/sh\necho {ready}\nwhile read -r l; do [ \"$l\" = \"en 0\" ] && exit; echo \"$l\"; done\n"
+            );
+            std::fs::write(&program, script).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            Tiny::load(&dir, 1).unwrap()
+        };
+        assert!(!load("ready").begin_live("en", "").unwrap());
+        let tiny = load("ready live");
+        assert!(!tiny.begin_live("auto", "").unwrap());
+        assert!(tiny.hear_live(&[]).is_err());
+        assert!(tiny.begin_live("en", "\tUtter").unwrap());
+        assert_eq!(tiny.hear_live(&[]).unwrap(), "more 0");
+        // A read that fails stops the helper, and the live words with it.
+        assert!(tiny.read(&[], "en", "").is_err());
+        assert!(tiny.hear_live(&[]).is_err());
+        assert_eq!(tiny.read(&[], "hi", "").unwrap(), "hi 0");
+        tiny.end_live();
+        assert!(tiny.begin_live("en", "").unwrap());
+        tiny.end_live();
+        assert!(tiny.hear_live(&[]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// While its files are swapped the helper is not running, and the one in the new files reads next.
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_is_stopped_while_its_files_are_swapped() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("utter-engines-tiny-swap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(crate::models::PACKAGE_HASH_FILE), "").unwrap();
+        let program = dir.join(PROGRAM);
+        // Answers with its process id, by which it is looked for.
+        let write = |says: &str| {
+            let script =
+                format!("#!/bin/sh\necho ready\nwhile read -r _; do echo {says} $$; done\n");
+            std::fs::write(&program, script).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        write("old");
+        let tiny = Tiny::load(&dir, 1).unwrap();
+        let old = tiny.read(&[], "en", "").unwrap();
+        let pid = old.strip_prefix("old ").unwrap();
+        tiny.while_stopped(|| {
+            let found = Command::new("kill").args(["-0", pid]).output().unwrap();
+            assert!(!found.status.success());
+            write("new");
+        });
+        assert!(tiny.read(&[], "en", "").unwrap().starts_with("new "));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

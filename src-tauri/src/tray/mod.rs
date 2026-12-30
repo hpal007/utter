@@ -13,12 +13,13 @@ mod mac;
 #[cfg(not(target_os = "macos"))]
 mod windows;
 
+use crate::banner;
 use crate::calls::Calls;
 use crate::commands::HistoryState;
 use crate::history_actions;
 use crate::main_window;
 use crate::meeting::{Meetings, Refused};
-use crate::overlay::{self, NoticeKind, OverlayState, Wanted};
+use crate::overlay::{self, Wanted};
 use crate::readiness::{self, Readiness};
 use crate::settings::SettingsStore;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,9 +46,6 @@ const PAST_MEETINGS: usize = 5;
 /// The most characters a meeting title in the menu keeps.
 const MAX_TITLE_CHARS: usize = 40;
 
-/// How long an item's failure shows on the overlay.
-const FAILURE_NOTICE_TIME: Duration = Duration::from_secs(4);
-
 /// What the menu shows; it is rebuilt when this changes.
 #[derive(Debug, Clone, PartialEq)]
 struct MenuState {
@@ -59,7 +57,7 @@ struct MenuState {
     past: Vec<PastMeeting>,
     recording: bool,
     /// How long the meeting has recorded, "12:04", in the menu's header (the overlay's meeting
-    /// pill shows it too); `None` while none does, and on Windows, where a clock would only put
+    /// circle shows it too); `None` while none does, and on Windows, where a clock would only put
     /// up a new menu each second, closing one being read.
     clock: Option<String>,
     /// The meeting recording's title, under the clock in the Mac's header; `None` while none
@@ -780,7 +778,7 @@ fn switch(on: bool) -> String {
 }
 
 /// Saves `settings` (key, value) in order, as `utter config` saves them, on a thread of its
-/// own; the first one refused stops the rest and shows on the overlay under `headline`.
+/// own; the first one refused stops the rest and shows in the banner under `headline`.
 fn set(app: &AppHandle, headline: &'static str, settings: Vec<(&'static str, String)>) {
     asks(app, headline, move || {
         settings
@@ -794,7 +792,7 @@ fn set(app: &AppHandle, headline: &'static str, settings: Vec<(&'static str, Str
 }
 
 /// Asks Utter what `command` makes, as `utter` and the window ask it, on a thread of its own;
-/// a failure shows on the overlay under `headline`.
+/// a failure shows in the banner under `headline`.
 fn ask(
     app: &AppHandle,
     headline: &'static str,
@@ -821,18 +819,16 @@ fn asks(
     });
 }
 
-/// Shows a menu item's failure on the overlay: `headline`, and `why` under it.
+/// Shows a menu item's failure in the banner: `headline`, and `why` under it.
 fn failed(app: &AppHandle, headline: &str, why: String) {
     tracing::warn!(%why, headline, "a menu bar item failed");
-    overlay::tell(
+    banner::show(
         app,
-        OverlayState::Notice {
-            kind: NoticeKind::Problem,
+        banner::Words {
             headline: headline.to_owned(),
             detail: why,
             opens: None,
         },
-        FAILURE_NOTICE_TIME,
     );
 }
 
@@ -1013,6 +1009,7 @@ mod tests {
             detail: String::new(),
             size_mb: 1.0,
             installed,
+            update: false,
             downloadable: true,
             found_at: None,
             chosen: false,

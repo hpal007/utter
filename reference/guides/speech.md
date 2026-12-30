@@ -170,8 +170,9 @@ The speech model fine-tuned for Utter, suggested to everyone and offered in onbo
 int4) with its Hindi pack fine-tuned on 20 hours of Hinglish, Hindi and English, read **whole** like Cohere
 ([asr/tiny.rs](../../crates/utter-engines/src/asr/tiny.rs)). The original was tried first and is not offered.
 
-- **A helper program, not a library:** its code and weights are GPL-3.0, and Utter is MIT or Apache-2.0. The
-  program is built outside this repo and comes inside the model's package.
+- **A helper program, not a library:** the program and its Hindi pack are GPL-3.0, and Utter is MIT or Apache-2.0. The
+  program is built outside this repo and comes inside the model's package. TinyASR itself was GPL-3.0 too, and is
+  Apache-2.0 since 29 Dec 2026.
   Utter starts it when the model loads, sends audio on stdin and reads a line of text back; it ends
   when its stdin closes. A read that fails, or takes 10 s longer than its
   audio, stops it; the next read starts it again, as it does one that has ended.
@@ -181,6 +182,15 @@ int4) with its Hindi pack fine-tuned on 20 hours of Hinglish, Hindi and English,
 - **Published** at [hpal007/tinyasr-utter](https://huggingface.co/hpal007/tinyasr-utter), with the
   program's complete source in `source/`, as the GPL asks. The program is in the package, so there is one package
   for macOS on Apple silicon and one for Windows x64, and the catalog names the one for the system it is built for.
+- **An update:** a package before the catalog's that still works (`EARLIER` in [models.rs](../../crates/utter-engines/src/models.rs)) stays installed,
+  and Settings and `utter models list` offer the newer one. The helper is stopped while the files are swapped, as
+  Windows cannot replace a running program, and then runs from the new ones.
+- **The end of a recording** the speech detector never opened on is read when it can be heard (peak above 0.02). TinyASR
+  took it for silence: of 737 reads of test clips 7 came back empty, and 1 does now. 11 changed, English 17.9 % to 17.4 %
+  with the English pack and 22.9 % to 22.6 % with the Hindi one, and on 160 clips of noise the Hindi pack wrote in 8, not 6.
+- **No dots at the end:** the English pack writes "..." for the last full stop when it takes the speaker to be
+  mid-sentence (50 of 200 test dictations, whose own texts never end so). A whole read's end becomes a full stop; the
+  words shown while speaking keep the dots, as more may follow.
 - **A failed read is not silence:** `Recognizer::finish` gives why (`Heard::failed`), and the dictation is
   kept in History with its recording, to Retry.
 - **One guess for Hindi:** the helper reads the Hindi pack greedily. The library's default search keeps 4
@@ -198,10 +208,17 @@ int4) with its Hindi pack fine-tuned on 20 hours of Hinglish, Hindi and English,
 - **Hotwords:** dictation gives it the same Words as Nemotron (`hotwords_line`), after the sample count
   in each request, and the helper raises each token of one by 2.0. TinyASR listens for phrases only in
   its 4-guess search, so the helper's copy of it carries a patch for the greedy one
-  (`source/tinyasr-helper/patches/greedy-words.patch` in the published source). In 88 uses of saved Words the Hindi pack wrote 48
+  (`source/tinyasr-helper/patches/utter.patch` in the published source). In 88 uses of saved Words the Hindi pack wrote 48
   right (35 without) and the English pack 73 (53), with none written where it was not said in 537 test
   clips; at 3.0 some were. Words wrong overall did not rise.
-- No words while speaking, no clean-ahead, as Cohere.
+- **Words while speaking, in English only**: the circle shows them ([frontend.md](frontend.md)), and they are never
+  typed: the whole read at key up is. `Recognizer::live_words` asks the helper (`begin`, `more`, `end`) on a
+  thread of its own ([live_words.rs](../../src-tauri/src/live_words.rs)), at most a third of a second of audio at a time, as the whole read waits for
+  the stretch being heard. Only a helper that starts with `ready live` has them; an older package shows the circle alone.
+  A password field shows none. Not with the Hindi pack: it wrote Hindi nobody said for a moment in 43 of 96 English
+  dictations, and the English pack in none of 50. Measured (29 Dec, M3 Pro): a word shows about when it ends (one in ten
+  more than 0.3 s after), for 7 % of real time; the package of 30 Dec needs a quarter less.
+- No clean-ahead, as Cohere.
 - **Meetings:** live lines and after-call turns as Cohere's, always with the Hindi pack, and the script
   stage runs. Live lines are read without the Words: given them, the helper wrote a lone fragment
   ("User", "Upsid") for 14 stretches of a 29 minute call where it otherwise wrote nothing, and no more of

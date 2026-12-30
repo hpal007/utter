@@ -149,8 +149,8 @@ Utter config set hold 'Right Ctrl'; Must 'utter config set hold Right Ctrl'
 Utter config get hold
 Utter config set hold 'Right Alt'; Must 'utter config set hold Right Alt'
 
-# The pill at rest stays when the pointer goes over it and off again: switching its clicks once
-# hid it for good. The overlay is the app's one window that is never activated.
+# A banner stays when the pointer goes over it and off again: switching its clicks once hid the
+# overlay for good. It is the app's one wide window that is never activated.
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Collections.Generic;
 public static class Overlay {
@@ -175,24 +175,25 @@ public static class Overlay {
     }
 }
 '@
+Utter debug notice noTarget; Must 'utter debug notice noTarget'
+Start-Sleep -Seconds 1
 $overlays = @([Overlay]::Of($appProcess.Id))
-Write-Host "pill: $($overlays.Count) overlay window(s)"
-$pill = $overlays | Where-Object { [Overlay]::IsWindowVisible($_) } | Select-Object -First 1
-$pillKept = $false
-if ($pill) {
+Write-Host "banner: $($overlays.Count) overlay window(s)"
+$banner = $overlays | Where-Object { [Overlay]::IsWindowVisible($_) } | Select-Object -First 1
+$bannerKept = $false
+if ($banner) {
     $at = New-Object Overlay+Rect
-    [Overlay]::GetWindowRect($pill, [ref]$at) | Out-Null
-    Write-Host "pill: window $($at.Left),$($at.Top) to $($at.Right),$($at.Bottom), style $('{0:X}' -f [Overlay]::Style($pill))"
-    $scale = ($at.Right - $at.Left) / 476
-    # On the pill (28 pt up from the window's edge, 14 pt thick), then away from it.
-    [Overlay]::SetCursorPos(($at.Left + $at.Right) / 2, $at.Bottom - 35 * $scale) | Out-Null
-    Start-Sleep -Seconds 1
-    $over = [Overlay]::Style($pill)
+    [Overlay]::GetWindowRect($banner, [ref]$at) | Out-Null
+    Write-Host "banner: window $($at.Left),$($at.Top) to $($at.Right),$($at.Bottom), style $('{0:X}' -f [Overlay]::Style($banner))"
+    # On the banner, near the window's top right, then away from it.
+    [Overlay]::SetCursorPos($at.Right - 60, $at.Top + 30) | Out-Null
+    Start-Sleep -Milliseconds 500
+    $over = [Overlay]::Style($banner)
     [Overlay]::SetCursorPos(10, 10) | Out-Null
-    Start-Sleep -Seconds 1
+    Start-Sleep -Milliseconds 500
     $taken = ($over -band 0x20) -eq 0
-    $pillKept = $taken -and [Overlay]::IsWindowVisible($pill)
-    Write-Host "pill: took the pointer: $taken; still there after it: $([Overlay]::IsWindowVisible($pill)), style $('{0:X}' -f [Overlay]::Style($pill))"
+    $bannerKept = $taken -and [Overlay]::IsWindowVisible($banner)
+    Write-Host "banner: took the pointer: $taken; still there after it: $([Overlay]::IsWindowVisible($banner)), style $('{0:X}' -f [Overlay]::Style($banner))"
 }
 
 Write-Host '--- what the app printed to stderr'
@@ -213,7 +214,7 @@ if ((Test-Path $cdb) -and $running) {
 
 # Failed only here, so the log and the stacks above are there to read.
 if (-not $holdHeard) { throw 'holding Right Alt was not heard' }
-if (-not $pillKept) { throw 'the pill at rest did not show, or went when the pointer passed over it' }
+if (-not $bannerKept) { throw 'the banner did not show, or went when the pointer passed over it' }
 
 Step 'Stop'
 Utter stop; Must 'utter stop'

@@ -4,7 +4,7 @@ import type { Model_Serialize as Model } from "../bindings";
 import { addedDeleteLine, deleteLine, downloadAction, drafterLeftBehind, fetchedLine, modelGroups, modelLine, modelStatus, modelsOnDisk, sheetWaitsFor, shortHash, size } from "./models";
 
 function model(id: string, purpose: string, more: Partial<Model> = {}): Model {
-  return { id, label: id, detail: "Does a thing. 475 MB.", size_mb: 475, installed: true, downloadable: true, found_at: null, chosen: false, purpose, ...more };
+  return { id, label: id, detail: "Does a thing. 475 MB.", size_mb: 475, installed: true, update: false, downloadable: true, found_at: null, chosen: false, purpose, ...more };
 }
 
 const LISTED = [
@@ -54,6 +54,13 @@ describe("downloadAction", () => {
     expect(downloadAction(missing, "fast")).toBe("download");
     expect(downloadAction(missing, null)).toBe("download");
     expect(downloadAction(model("fast", "speech"), null)).toBeNull();
+  });
+
+  it("offers Update on one that works while a newer package is out", () => {
+    const older = model("fast", "speech", { chosen: true, update: true });
+    expect(downloadAction(older, null)).toBe("update");
+    expect(downloadAction(older, "fast")).toBe("stop");
+    expect(modelStatus(modelGroups([older], new Map())[0].rows[0])).toBe("Dictation, update ready");
   });
 });
 

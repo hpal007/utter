@@ -15,7 +15,6 @@ pub const CHECKS: &[(&str, &str, Check)] = &[
     ("recording-clock.json", "text", clock_text),
     ("cleanup-timeout.json", "budget", timeout_budget),
     ("cleanup-timeout.json", "bucket", timeout_bucket),
-    ("cleanup-timeout.json", "cue", timeout_cue),
     ("delivery-readback.json", "judge", judge),
     ("delivery-target.json", "change", target_change),
     ("delivery-target.json", "offerReason", offer_reason),
@@ -129,11 +128,6 @@ fn timeout_budget(input: &Value) -> Value {
 
 fn timeout_bucket(input: &Value) -> Value {
     cleanup_timeout::bucket(input.as_i64().unwrap_or(0)).into()
-}
-
-/// Seconds in, the caption or null out.
-fn timeout_cue(input: &Value) -> Value {
-    cleanup_timeout::cue(input.as_f64().unwrap_or(0.0)).into()
 }
 
 fn parse(input: &Value) -> Value {

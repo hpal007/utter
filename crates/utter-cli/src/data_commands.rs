@@ -863,7 +863,7 @@ pub(crate) fn stats_rows(info: &Value) -> Vec<(&'static str, String)> {
 pub(crate) fn debug_overlay(app: &App, show_it: bool) -> Exit {
     print_answer(app, Command::DebugOverlay { show: show_it }, None, |_| {
         if show_it {
-            println!("The overlay shows for ten seconds.");
+            println!("The circle shows for ten seconds.");
         }
     })
 }

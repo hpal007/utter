@@ -160,6 +160,29 @@ enum Engine {
     Whole(whole::Whole),
 }
 
+/// The words of a dictation while it is spoken ([`Recognizer::live_words`]), until dropped.
+pub struct LiveWords<'a>(&'a tiny::Tiny);
+
+impl LiveWords<'_> {
+    /// Hears the next `samples`, 16 kHz mono: all the words so far, the newest of which may still
+    /// change.
+    pub fn hear(&self, samples: &[f32]) -> Result<String, String> {
+        self.0.hear_live(samples)
+    }
+}
+
+impl fmt::Debug for LiveWords<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LiveWords").finish_non_exhaustive()
+    }
+}
+
+impl Drop for LiveWords<'_> {
+    fn drop(&mut self) {
+        self.0.end_live();
+    }
+}
+
 /// A streaming model (Nemotron).
 struct Streaming {
     // sherpa-onnx's own `Send` and `Sync` impls cover the native handle.
@@ -456,6 +479,23 @@ impl Recognizer {
             }
             _ => Heard::default(),
         }
+    }
+
+    /// Begins giving the words of a dictation in `language` while it is spoken, to show and not to
+    /// type; `None` from a model that has none to show. One at a time.
+    pub fn live_words(
+        &self,
+        language: &str,
+        hotwords: &Hotwords,
+    ) -> Result<Option<LiveWords<'_>>, String> {
+        let Engine::Whole(whole) = &self.engine else {
+            return Ok(None);
+        };
+        let Some(tiny) = whole.tiny() else {
+            return Ok(None);
+        };
+        let begun = tiny.begin_live(language, &hotwords.0)?;
+        Ok(begun.then_some(LiveWords(tiny)))
     }
 
     /// One piece of a recorded meeting read whole, for the after-call transcript: Detect's
@@ -1173,6 +1213,16 @@ impl Shared {
             let _counted = Loading::count(&self.loading);
             Recognizer::load(model_dir, threads, read)
         })
+    }
+
+    /// Does `work`, which swaps the files in `model_dir`, while the model loaded from there has let
+    /// go of them; it then goes on with the new ones. Only TinyASR's program holds its files.
+    pub(crate) fn while_let_go<T>(&self, model_dir: &Path, work: impl FnOnce() -> T) -> T {
+        let held = self.held_once_loaded(model_dir);
+        match held.as_deref().map(|model| &model.engine) {
+            Some(Engine::Whole(whole)) if let Some(tiny) = whole.tiny() => tiny.while_stopped(work),
+            _ => work(),
+        }
     }
 
     /// Whether a model is being loaded now.

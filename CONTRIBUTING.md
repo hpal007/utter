@@ -53,7 +53,8 @@ For anything larger than a fix, open an issue first. Work on a branch of your fo
   the speech model to suggest, the app's folders, the socket protocol.
 - `crates/utter-cli/`: the `utter` command.
 - `src-tauri/`: the Tauri app that ties the crates together.
-- `src/`: the webviews, in plain TypeScript: `overlay/` (the dictation overlay), `main/` (the
+- `src/`: the webviews, in plain TypeScript: `circle/` (what shows while Utter
+  records), `banner/` (its messages and questions), `overlay/` (what every page shares), `main/` (the
   window and the debug window, which talk to the app through the socket's own requests) and
   `note/` (the day note's pop-up).
 - `native/`: the patch applied to sherpa-onnx, the C++ shim over WebRTC's echo canceller

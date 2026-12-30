@@ -196,10 +196,9 @@ export const SETTING_GROUPS: SettingGroup[] = [
   },
   {
     title: "Overlay",
-    purpose: "The small black pill that shows while you dictate.",
+    purpose: "The small black pill that shows while a meeting records.",
     rows: [
-      { key: "resting_pill", label: "Always on screen", sub: "Rests as a row of tiny U’s while nothing goes on. Off hides it until you dictate." },
-      { key: "overlay_place", label: "Overlay position", sub: "Drag the overlay anywhere. Reset puts it back at the bottom centre." },
+      { key: "overlay_place", label: "Overlay position", sub: "Drag a meeting's circle anywhere. Reset puts it back at the bottom centre." },
     ],
   },
   {

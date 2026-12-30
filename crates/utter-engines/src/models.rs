@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
+use crate::asr::Shared;
+
 /// A downloadable model package.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct ModelSpec {
@@ -31,26 +33,26 @@ pub const CATALOG: &[ModelSpec] = &[
         id: "tinyasr-utter",
         label: "TinyASR-Utter",
         detail: "Utter's own, for Hindi and English together. Words appear once you stop \
-                 speaking. Recommended. 71 MB.",
+                 speaking, or in English only as you speak. Recommended. 71 MB.",
         // TinyASR's package with its Hindi pack trained further (GPL-3.0, so built outside
         // this repo), published with its source in `source/` beside it. The helper program in it is
         // built for each OS; the packs are the same.
         url: if cfg!(windows) {
             "https://huggingface.co/hpal007/tinyasr-utter/resolve/main/\
-             tinyasr-utter-2026-12-26-windows.tar.bz2"
+             tinyasr-utter-2026-12-30-windows.tar.bz2"
         } else {
             "https://huggingface.co/hpal007/tinyasr-utter/resolve/main/\
-             tinyasr-utter-2026-12-26-macos.tar.bz2"
+             tinyasr-utter-2026-12-30-macos.tar.bz2"
         },
         sha256: if cfg!(windows) {
-            "a8ac37fd2dbdcb1e6f02a0700b1f8a70a157ae219debc24cefe5587857387cd6"
+            "3d523914086fa772ed8e96624f3e4c0c1be2accb2d8b026690d0aff0dc2b1d93"
         } else {
-            "9b4cda9626b3c1856897bdddeba1e6b0588dae4268e78a81693b2734bace0989"
+            "595586ef47c58c42a54ebeaa7bb5eb56599aefd1dd17e87d44d1d7820f71c9a3"
         },
         size_bytes: if cfg!(windows) {
-            71_036_553
+            71_075_629
         } else {
-            70_972_270
+            71_005_674
         },
         chunk_ms: 0,
     },
@@ -116,6 +118,17 @@ const CHUNK: usize = 256 * 1024;
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 /// How long connecting, waiting for headers, or one read may stall.
 const STALL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Earlier packages that still work, by model id and SHA-256: one stays installed, and the catalog's
+/// is offered as its update. TinyASR-Utter's of 26 Dec 2026 gives no words while someone speaks.
+const EARLIER: &[(&str, &str)] = &[(
+    "tinyasr-utter",
+    if cfg!(windows) {
+        "a8ac37fd2dbdcb1e6f02a0700b1f8a70a157ae219debc24cefe5587857387cd6"
+    } else {
+        "9b4cda9626b3c1856897bdddeba1e6b0588dae4268e78a81693b2734bace0989"
+    },
+)];
 
 impl ModelSpec {
     /// Whether the model knows English only: Nemotron's English export has no language prompt,
@@ -204,13 +217,26 @@ fn unpack_path(root: &Path, spec: &ModelSpec) -> PathBuf {
 }
 
 /// Whether every file the model needs is present and the package's hash matched when it was
-/// unpacked.
+/// unpacked, be it the catalog's package or an earlier one that still works.
 pub fn is_installed(root: &Path, spec: &ModelSpec) -> bool {
+    is_newest(root, spec) || has_package(root, spec, |hash| EARLIER.contains(&(spec.id, hash)))
+}
+
+/// Whether an earlier package of the model is installed, which [`download`] replaces.
+pub fn has_update(root: &Path, spec: &ModelSpec) -> bool {
+    is_installed(root, spec) && !is_newest(root, spec)
+}
+
+/// Whether the catalog's own package of the model is installed.
+fn is_newest(root: &Path, spec: &ModelSpec) -> bool {
+    has_package(root, spec, |hash| hash == spec.sha256)
+}
+
+/// Whether the model's files are there, from a package whose SHA-256 is one of those `wanted`.
+fn has_package(root: &Path, spec: &ModelSpec, wanted: impl Fn(&str) -> bool) -> bool {
     let dir = model_dir(root, spec);
-    let marker_matches = fs::read_to_string(dir.join(PACKAGE_HASH_FILE))
-        .map(|text| text.trim() == spec.sha256)
-        .unwrap_or(false);
-    marker_matches && spec.has_files(&dir)
+    fs::read_to_string(dir.join(PACKAGE_HASH_FILE)).is_ok_and(|text| wanted(text.trim()))
+        && spec.has_files(&dir)
 }
 
 /// Whether `dir` holds `encoder*.onnx`, `decoder*.onnx`, `tokens.txt` and, for a transducer
@@ -236,22 +262,24 @@ fn has_model_files(dir: &Path, joiner: bool) -> bool {
 }
 
 /// Downloads `spec` into `root` (resuming a partial download), checks its SHA-256, unpacks it
-/// and moves it into place. Reports `(bytes so far, total)`. Blocking, and not on an async
+/// and moves it into place, over an earlier package that stays until then: `loaded` has let go of
+/// its files while they are swapped. Reports `(bytes so far, total)`. Blocking, and not on an async
 /// runtime's thread (reqwest's blocking client); returns `Err(Cancelled)` soon after `cancel`
 /// is set.
 pub fn download(
     root: &Path,
     spec: &ModelSpec,
+    loaded: &Shared,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
 ) -> Result<(), ModelError> {
-    if is_installed(root, spec) {
+    if is_newest(root, spec) {
         progress(spec.size_bytes, spec.size_bytes);
         return Ok(());
     }
     fs::create_dir_all(root).map_err(disk)?;
     let archive = fetch(root, spec, progress, cancel)?;
-    install(root, spec, &archive, cancel)?;
+    install(root, spec, loaded, &archive, cancel)?;
     let _ = fs::remove_file(&archive);
     let _ = fs::remove_file(validator_path(root, spec));
     tracing::info!(model = spec.id, "model installed");
@@ -590,10 +618,11 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Unpacks `archive` beside the model folder, marks it with the package's hash and moves its
-/// one top-level folder into place.
+/// one top-level folder into place. Until that last step an earlier package stays as it was.
 fn install(
     root: &Path,
     spec: &ModelSpec,
+    loaded: &Shared,
     archive: &Path,
     cancel: &AtomicBool,
 ) -> Result<(), ModelError> {
@@ -609,8 +638,18 @@ fn install(
         }
         fs::write(inner.join(PACKAGE_HASH_FILE), format!("{}\n", spec.sha256)).map_err(disk)?;
         let dest = model_dir(root, spec);
-        remove_dir(&dest)?;
-        fs::rename(&inner, &dest).map_err(disk)
+        if !dest.exists() {
+            return fs::rename(&inner, &dest).map_err(disk);
+        }
+        // Moved aside whole, so a file still in use on Windows leaves the earlier package working.
+        let aside = staging.join(".before");
+        loaded.while_let_go(&dest, || {
+            fs::rename(&dest, &aside).map_err(disk)?;
+            fs::rename(&inner, &dest).map_err(|error| {
+                let _ = fs::rename(&aside, &dest);
+                disk(error)
+            })
+        })
     });
     let _ = fs::remove_dir_all(&staging);
     result

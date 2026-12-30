@@ -83,8 +83,8 @@ Not used, on purpose ([tauri.md](tauri.md)): `shell` (`externalBin` still ships
 kill-on-close job object on Windows and a pid file on macOS, so a
 crash cannot leave it running; [llm-cleanup.md](llm-cleanup.md)),
 `positioner` (it places by the window's monitor, not the cursor's),
-`clipboard-manager` (clipboard work stays in Rust), `notification` (the
-overlay shows its own notices), `fs`, `process`, `os`. `rdev` is turned down for
+`clipboard-manager` (clipboard work stays in Rust), `notification` (Utter
+draws its own banner, which needs no permission), `fs`, `process`, `os`. `rdev` is turned down for
 hotkeys ([os-integration.md](os-integration.md)).
 
 ## Webview packages (npm)
