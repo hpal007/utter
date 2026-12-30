@@ -185,9 +185,11 @@ int4) with its Hindi pack fine-tuned on 20 hours of Hinglish, Hindi and English,
 - **An update:** a package before the catalog's that still works (`EARLIER` in [models.rs](../../crates/utter-engines/src/models.rs)) stays installed,
   and Settings and `utter models list` offer the newer one. The helper is stopped while the files are swapped, as
   Windows cannot replace a running program, and then runs from the new ones.
-- **The end of a recording** the speech detector never opened on is read when it can be heard (peak above 0.02). TinyASR
-  took it for silence: of 737 reads of test clips 7 came back empty, and 1 does now. 11 changed, English 17.9 % to 17.4 %
-  with the English pack and 22.9 % to 22.6 % with the Hindi one, and on 160 clips of noise the Hindi pack wrote in 8, not 6.
+- **The end of a recording, with the English pack only,** is read when it can be heard (peak above 0.02), though the speech
+  detector never opened on it. TinyASR took it for silence: 5 of 200 English dictations came back empty, and 2 do now
+  (words wrong 17.9 % to 17.4 %). The first package of 30 Dec did it with the Hindi pack too, which then wrote words
+  nobody said, mostly "I mean.", on 300 of 1,179 real clips without speech (fans, typing, rooms); without it 88, and the English
+  pack 12. Made-up noise had not shown it: test on real sound.
 - **No dots at the end:** the English pack writes "..." for the last full stop when it takes the speaker to be
   mid-sentence (50 of 200 test dictations, whose own texts never end so). A whole read's end becomes a full stop; the
   words shown while speaking keep the dots, as more may follow.

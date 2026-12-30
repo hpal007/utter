@@ -585,8 +585,10 @@ fn an_earlier_package_works_until_its_update_is_in() {
     }
     fs::write(dir.join(PACKAGE_HASH_FILE), "of no package").unwrap();
     assert!(!is_installed(&root, &spec) && !has_update(&root, &spec));
-    fs::write(dir.join(PACKAGE_HASH_FILE), EARLIER[0].1).unwrap();
-    assert!(is_installed(&root, &spec) && has_update(&root, &spec));
+    for (_, earlier) in EARLIER {
+        fs::write(dir.join(PACKAGE_HASH_FILE), earlier).unwrap();
+        assert!(is_installed(&root, &spec) && has_update(&root, &spec));
+    }
 
     let stopped = AtomicBool::new(true);
     let loaded = Shared::default();

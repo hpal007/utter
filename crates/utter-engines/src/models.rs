@@ -39,20 +39,20 @@ pub const CATALOG: &[ModelSpec] = &[
         // built for each OS; the packs are the same.
         url: if cfg!(windows) {
             "https://huggingface.co/hpal007/tinyasr-utter/resolve/main/\
-             tinyasr-utter-2026-12-30-windows.tar.bz2"
+             tinyasr-utter-2026-12-30b-windows.tar.bz2"
         } else {
             "https://huggingface.co/hpal007/tinyasr-utter/resolve/main/\
-             tinyasr-utter-2026-12-30-macos.tar.bz2"
+             tinyasr-utter-2026-12-30b-macos.tar.bz2"
         },
         sha256: if cfg!(windows) {
-            "3d523914086fa772ed8e96624f3e4c0c1be2accb2d8b026690d0aff0dc2b1d93"
+            "16ea233a3e0910b129ea9e2f96727eb709591aaa4a134e0df79adae296795bb4"
         } else {
-            "595586ef47c58c42a54ebeaa7bb5eb56599aefd1dd17e87d44d1d7820f71c9a3"
+            "75c588ef1e28d6ac938fc7ed9d1003a02827215c76099f55dbc3f6e9a539780a"
         },
         size_bytes: if cfg!(windows) {
-            71_075_629
+            71_076_353
         } else {
-            71_005_674
+            71_007_827
         },
         chunk_ms: 0,
     },
@@ -120,15 +120,26 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const STALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Earlier packages that still work, by model id and SHA-256: one stays installed, and the catalog's
-/// is offered as its update. TinyASR-Utter's of 26 Dec 2026 gives no words while someone speaks.
-const EARLIER: &[(&str, &str)] = &[(
-    "tinyasr-utter",
-    if cfg!(windows) {
-        "a8ac37fd2dbdcb1e6f02a0700b1f8a70a157ae219debc24cefe5587857387cd6"
-    } else {
-        "9b4cda9626b3c1856897bdddeba1e6b0588dae4268e78a81693b2734bace0989"
-    },
-)];
+/// is offered as its update. TinyASR-Utter's of 26 Dec 2026 gives no words while someone speaks; its
+/// first of 30 Dec writes Hindi and "I mean." on sound without speech.
+const EARLIER: &[(&str, &str)] = &[
+    (
+        "tinyasr-utter",
+        if cfg!(windows) {
+            "a8ac37fd2dbdcb1e6f02a0700b1f8a70a157ae219debc24cefe5587857387cd6"
+        } else {
+            "9b4cda9626b3c1856897bdddeba1e6b0588dae4268e78a81693b2734bace0989"
+        },
+    ),
+    (
+        "tinyasr-utter",
+        if cfg!(windows) {
+            "3d523914086fa772ed8e96624f3e4c0c1be2accb2d8b026690d0aff0dc2b1d93"
+        } else {
+            "595586ef47c58c42a54ebeaa7bb5eb56599aefd1dd17e87d44d1d7820f71c9a3"
+        },
+    ),
+];
 
 impl ModelSpec {
     /// Whether the model knows English only: Nemotron's English export has no language prompt,
