@@ -23,7 +23,7 @@ export class MeetingPlayer {
   /** The strip under the header once it has played: the sides, the time and the bar. */
   readonly root = el("div", { class: "player" });
   /** Play, in the write-up's header: gray until a recording is found. */
-  readonly button = el("button", { type: "button", class: "head-button", "aria-keyshortcuts": "p", disabled: true }, playIcon(), el("span", {}, "Play"));
+  readonly button = el("button", { type: "button", class: "btn", "aria-keyshortcuts": "p", disabled: true }, playIcon(), el("span", {}, "Play"));
 
   private id: string | null = null;
   private halves: MeetingAudio | null = null;
@@ -34,6 +34,8 @@ export class MeetingPlayer {
   /** The meeting's length as its record says, until the files say theirs. */
   private told = 0;
   private frame = 0;
+  /** Counts plays and pauses, so a play that was paused before it began is known. */
+  private turn = 0;
   /** Whether it was played or moved, so the strip shows. */
   private started = false;
 
@@ -149,6 +151,7 @@ export class MeetingPlayer {
   }
 
   pause() {
+    this.turn += 1;
     for (const audio of this.audios()) audio.pause();
     cancelAnimationFrame(this.frame);
     this.drawButton();
@@ -197,14 +200,22 @@ export class MeetingPlayer {
   private async play() {
     const lead = this.lead();
     if (!lead) return;
+    const turn = ++this.turn;
     if (lead.ended || this.position() >= this.length() - 0.05) this.seek(0);
     try {
       await Promise.all(this.audios().filter((audio) => audio.currentTime < (audio.duration || Infinity)).map((audio) => audio.play()));
     } catch {
+      // Paused before it began, which is no failure.
+      if (turn !== this.turn) return;
       this.pause();
       this.problem = "The recording did not play. Its file may be missing or damaged.";
       this.draw();
       return;
+    }
+    if (turn !== this.turn) return;
+    if (this.problem) {
+      this.problem = null;
+      this.draw();
     }
     this.drawButton();
     this.tick();

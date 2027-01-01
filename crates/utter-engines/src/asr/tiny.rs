@@ -107,7 +107,6 @@ impl Tiny {
         let head = format!("{} {}{hotwords}", pack(language), samples.len());
         let limit = self.read_slack + length(samples);
         self.with(|program| program.ask(&head, samples, limit))
-            .map(ended)
     }
 
     /// Begins giving the words of someone speaking `language`, listening for `hotwords` as
@@ -185,13 +184,17 @@ impl Tiny {
     }
 }
 
-/// `text` with a full stop at its end where TinyASR wrote "...", as its English pack does when it
-/// takes the speaker to be mid-sentence: whoever let go of the key had finished.
-fn ended(text: String) -> String {
-    match text.strip_suffix("...") {
-        Some(said) if !said.is_empty() => format!("{said}."),
-        _ => text,
+/// The texts of a recording's pieces as one. TinyASR's English pack writes "..." where it takes the
+/// speaker to be mid-sentence: at the end that is a full stop, as whoever let go of the key had
+/// finished; at a cut between two pieces they really were mid-sentence, so it goes.
+pub(super) fn joined(mut texts: Vec<String>) -> String {
+    let last = texts.len().saturating_sub(1);
+    for (i, text) in texts.iter_mut().enumerate() {
+        if let Some(said) = text.strip_suffix("...").filter(|said| !said.is_empty()) {
+            *text = format!("{said}{}", if i == last { "." } else { "" });
+        }
     }
+    texts.join(" ")
 }
 
 /// How long `samples` last.
@@ -320,12 +323,15 @@ mod tests {
 
     #[test]
     fn a_read_that_ends_in_dots_ends_in_a_full_stop() {
-        let ends = |text: &str| ended(text.to_owned());
+        let ends = |text: &str| joined(vec![text.to_owned()]);
         assert_eq!(ends("Check the logs also..."), "Check the logs also.");
         assert_eq!(ends("Wait... what?"), "Wait... what?");
         assert_eq!(ends("Is it done?"), "Is it done?");
         assert_eq!(ends("..."), "...");
         assert_eq!(ends(""), "");
+        // At a cut in a long recording the speaker had not finished.
+        let pieces = ["So we should...", "check the logs..."].map(str::to_owned);
+        assert_eq!(joined(pieces.into()), "So we should check the logs.");
     }
 
     #[test]

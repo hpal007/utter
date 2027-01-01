@@ -39,6 +39,9 @@ pub struct SessionController {
     pub toggle_stop_armed: bool,
     /// Latched by a double tap of the hold shortcut; one more hold tap stops.
     pub hold_locked: bool,
+    /// The hold shortcut went down on a locked recording: its release stops it, unless another key
+    /// was pressed meanwhile (⌥⎋ and ⌥↩ use the hold key too).
+    lock_tap: bool,
 }
 
 impl SessionController {
@@ -46,6 +49,7 @@ impl SessionController {
     pub fn handle(&mut self, event: &ShortcutEvent, is_transcribing: bool) -> Option<Action> {
         use ShortcutEvent::*;
         if matches!(event, KeyPressedDuringHold(_)) {
+            self.lock_tap = false;
             return None;
         }
         let Some(mode) = self.active_mode else {
@@ -85,6 +89,10 @@ impl SessionController {
                 Some(Action::Stop)
             }
             (Mode::Toggle, HoldActivated) if self.hold_locked => {
+                self.lock_tap = true;
+                None
+            }
+            (Mode::Toggle, HoldDeactivated) if self.lock_tap => {
                 self.reset();
                 Some(Action::Stop)
             }
@@ -278,9 +286,20 @@ mod tests {
         assert_eq!(c.active_mode, Some(Mode::Toggle));
         assert!(c.hold_locked);
         assert_eq!(c.handle(&Event::HoldDeactivated, false), None);
-        assert_eq!(c.handle(&Event::HoldActivated, false), Some(Action::Stop));
+        assert_eq!(c.handle(&Event::HoldActivated, false), None);
+        assert_eq!(c.handle(&Event::HoldDeactivated, false), Some(Action::Stop));
         assert_eq!(c.active_mode, None);
         assert!(!c.hold_locked);
+    }
+
+    #[test]
+    fn a_key_pressed_with_the_hold_key_is_no_tap_on_a_locked_recording() {
+        let mut c = SessionController::default();
+        c.lock_from_hold();
+        assert_eq!(c.handle(&Event::HoldActivated, false), None);
+        assert_eq!(c.handle(&Event::KeyPressedDuringHold(53), false), None);
+        assert_eq!(c.handle(&Event::HoldDeactivated, false), None);
+        assert!(c.hold_locked);
     }
 
     #[test]

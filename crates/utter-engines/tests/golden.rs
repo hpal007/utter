@@ -75,7 +75,7 @@ fn package_test_wavs() {
         for chunk in samples.chunks(CHUNK) {
             recognizer.accept(&mut stream, chunk);
         }
-        let text = recognizer.finish(stream, false).text;
+        let text = recognizer.finish(stream, &samples, false).text;
         let elapsed = started.elapsed().as_secs_f64();
         let name = wav.file_name().unwrap().to_string_lossy();
         eprintln!(
@@ -105,7 +105,7 @@ fn the_scripts_option_is_kept() {
     let read = |scripts: &str| {
         let mut stream = recognizer.start("auto", scripts, &Hotwords::none());
         recognizer.accept(&mut stream, &samples);
-        recognizer.finish(stream, false).text
+        recognizer.finish(stream, &samples, false).text
     };
     let cyrillic = |text: &str| text.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
     let any = read("");

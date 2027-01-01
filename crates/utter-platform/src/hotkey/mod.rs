@@ -43,7 +43,7 @@ pub enum HotkeyEvent {
 pub enum Recorded {
     /// The binding the keys held so far make, if any.
     Pending(Option<Binding>),
-    /// Saved with Return, Escape or Done; `None` when cancelled.
+    /// Saved with Return; `None` when cancelled.
     Finished(Option<Binding>),
 }
 
@@ -463,9 +463,13 @@ impl Recorder {
                 is_repeat,
             } => {
                 let enter = matches!(*key_code, codes::RETURN | codes::KEYPAD_ENTER);
-                // Escape saves what is pending, or cancels when nothing is. Enter saves even when
-                // read as a repeat, since a key-up the hook missed leaves it held here.
-                if (enter && self.current.is_some()) || *key_code == codes::ESCAPE {
+                // Escape cancels, whatever is pending.
+                if *key_code == codes::ESCAPE {
+                    return Some(None);
+                }
+                // Enter saves even when read as a repeat, since a key-up the hook missed leaves it
+                // held here.
+                if enter && self.current.is_some() {
                     return Some(self.current.clone());
                 }
                 if *is_repeat {
@@ -1117,7 +1121,7 @@ mod tests {
     }
 
     #[test]
-    fn escape_with_nothing_recorded_cancels() {
+    fn escape_cancels_even_with_keys_pending() {
         let mut recorder = Recorder {
             state: InputState::default(),
             current: None,
@@ -1128,6 +1132,8 @@ mod tests {
             is_down: true,
             is_repeat: false,
         };
+        assert_eq!(recorder.take(&escape), Some(None));
+        recorder.current = Some(Binding::key(codes::F5, Modifiers::NONE));
         assert_eq!(recorder.take(&escape), Some(None));
     }
 

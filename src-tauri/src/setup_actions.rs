@@ -68,36 +68,25 @@ fn link_name(link: Link) -> &'static str {
     }
 }
 
-/// Connects each agent on this computer not yet connected everywhere to the `utter` beside
-/// the app; what was done, as Settings says it.
-pub fn connect_agents() -> Result<String, String> {
-    let exe = utter_beside_app()?;
-    let said: Vec<String> = Agent::ALL
-        .into_iter()
-        .filter(|agent| matches!(agent.link(), Link::Off | Link::SomeFolders))
-        .map(|agent| agent.connect(&exe).unwrap_or_else(|why| why))
-        .collect();
-    if !said.is_empty() {
-        return Ok(said.join(" "));
+/// Connects the agent `name` to the `utter` beside the app for every session; what was done, as
+/// Settings says it.
+pub fn connect_agent(name: &str) -> Result<String, String> {
+    let agent = named(name)?;
+    match agent.link() {
+        Link::On => Ok(format!("{name} is connected already.")),
+        Link::Absent => Err(format!("{name} is not on this computer.")),
+        Link::Off | Link::SomeFolders => agent.connect(&utter_beside_app()?),
     }
-    Ok(
-        if Agent::ALL
-            .into_iter()
-            .all(|agent| agent.link() == Link::Absent)
-        {
-            "Neither Claude Code nor Claude Desktop is on this computer.".to_owned()
-        } else {
-            "Claude is connected already.".to_owned()
-        },
-    )
 }
 
 /// Takes Utter out of the agent `name`'s servers for every session; what was done, as Settings
 /// says it.
 pub fn disconnect_agent(name: &str) -> Result<String, String> {
-    Agent::named(name)
-        .ok_or_else(|| format!("{name} is not one Utter connects to."))?
-        .disconnect()
+    named(name)?.disconnect()
+}
+
+fn named(name: &str) -> Result<Agent, String> {
+    Agent::named(name).ok_or_else(|| format!("{name} is not one Utter connects to."))
 }
 
 /// The `utter` command that rides beside the app's own binary (`Contents/MacOS/` in the bundle,

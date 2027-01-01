@@ -464,10 +464,12 @@ impl MeetingRecord {
         if let (Some(written), Some(lines)) = (&write_up.notes, &mut self.note_lines) {
             // Only onto a line still as it was when it was filled in.
             for line in lines.iter_mut() {
+                // Words from an earlier write-up stay until new ones are written.
+                let had = line.filled.take();
                 line.filled = written
                     .iter()
                     .find(|w| canonically_equal(&w.text, &line.text) && w.at == line.at)
-                    .and_then(|w| w.filled.clone());
+                    .and_then(|w| w.filled.clone().or(had));
             }
         }
     }

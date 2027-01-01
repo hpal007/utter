@@ -117,18 +117,41 @@ impl ActionItem {
 /// An action item as the summary writes it, `Meera: Send the sample data {by Friday} [12:40]`,
 /// already with who does it first ([`summary::owner_first`]): who, as one of `speakers` spells
 /// them (the transcript's names; You and Speaker N always read), the task, and the day the
-/// words in braces name for a meeting on `day`. The times in square brackets are dropped.
+/// words in braces name for a meeting on `day`; words that name no day stay in the task, as
+/// "Send the deck (after the demo)". The times in square brackets are dropped.
 pub fn read_item(item: &str, speakers: &[String], day: Option<i64>) -> ActionItem {
     let (rest, _) = grounding::cited(trim_whitespaces(item));
     let (rest, said) = without_said(&rest);
-    let (owner, text) = summary::owner_and_task(&rest, speakers);
+    let (owner, mut text) = summary::owner_and_task(&rest, speakers);
+    let due = day.and_then(|day| due(&said, day)).map(date);
+    if due.is_none() && !text.is_empty() && is_a_deadline(&said) {
+        text = format!("{} ({said})", text.trim_end_matches('.'));
+    }
     ActionItem {
         text,
         owner,
-        due: day.and_then(|day| due(&said, day)).map(date),
+        due,
         done: false,
         plain: false,
     }
+}
+
+/// Whether `said` is words for a deadline, not the model's way of saying there was none.
+fn is_a_deadline(said: &str) -> bool {
+    let lowered = lowercased(said);
+    let bare = lowered.trim_matches(|c: char| !c.is_alphanumeric());
+    !bare.is_empty()
+        && ![
+            "none",
+            "n/a",
+            "na",
+            "no",
+            "not",
+            "unknown",
+            "unspecified",
+            "deadline",
+        ]
+        .contains(&bare.split(' ').next().unwrap_or_default())
 }
 
 /// `item` without its last `{…}`, and the words inside it; `item` as it is with none.
@@ -280,7 +303,8 @@ const PAST_DAYS: i64 = 30;
 /// do not read. Today and tomorrow; a weekday is the next one after the meeting's day ("next
 /// Friday" the one after that); this week and the end of the week are its Friday, no day
 /// once that is past; next week the next Monday; the end of the month its last day; a date with a month that date, next year
-/// when it is past by more than 30 days.
+/// when it is past by more than 30 days; "the 15th" the next one; "in two weeks" that many days on.
+/// A time of day beside a day is left out, and alone it is today's.
 pub fn due(said: &str, day: i64) -> Option<i64> {
     let lowered = lowercased(said);
     let mut words: Vec<&str> = lowered
@@ -295,6 +319,10 @@ pub fn due(said: &str, day: i64) -> Option<i64> {
         }
     }
     words.retain(|w| *w != "the");
+    while matches!(words.last(), Some(&("latest" | "at"))) {
+        words.pop();
+    }
+    let timed = without_time_of_day(&mut words, said.contains(':'));
     let weekday_now = weekday(day) as i64;
     let friday = day - (weekday_now + 6) % 7 + 4;
     let next_weekday = |wanted: usize| {
@@ -302,8 +330,19 @@ pub fn due(said: &str, day: i64) -> Option<i64> {
         day + if ahead == 0 { 7 } else { ahead }
     };
     match words.as_slice() {
-        ["today"] | ["eod"] | ["end", "of", "day"] => return Some(day),
+        ["today"] => return Some(day),
+        [] | ["this"] if timed => return Some(day),
         ["tomorrow"] => return Some(day + 1),
+        ["day", "after", "tomorrow"] => return Some(day + 2),
+        ["in" | "within", count, unit] | [count, unit]
+            if days_in(unit).is_some() && count_named(count).is_some() =>
+        {
+            return Some(day + count_named(count)? * days_in(unit)?);
+        }
+        ["end", "of", "next", "week"] => return Some(next_weekday(1) + 4),
+        [one] if one.ends_with(|c: char| c.is_alphabetic()) && day_number(one).is_some() => {
+            return next_of_month(day_number(one)?, day);
+        }
         ["this", "week"] | ["end", "of", "week"] | ["end", "of", "this", "week"] => {
             return (friday >= day).then_some(friday);
         }
@@ -312,7 +351,7 @@ pub fn due(said: &str, day: i64) -> Option<i64> {
             let (year, month, _) = civil_from_days(day);
             return Some(days_from_civil(year, month + 1, 1) - 1);
         }
-        [one] | ["this", one] if weekday_named(one).is_some() => {
+        [one] | ["this" | "coming", one] if weekday_named(one).is_some() => {
             return weekday_named(one).map(next_weekday);
         }
         ["next", one] if weekday_named(one).is_some() => {
@@ -321,6 +360,83 @@ pub fn due(said: &str, day: i64) -> Option<i64> {
         _ => {}
     }
     dated(&words, day)
+}
+
+/// Takes the time of day out of a deadline's `words` ("Friday evening", "EOD Friday", "today 5 pm");
+/// whether there was one. `with_minutes` when the time was written as 5:30.
+fn without_time_of_day(words: &mut Vec<&str>, with_minutes: bool) -> bool {
+    let had = words.len();
+    for phrase in [&["end", "of", "day"][..], &["first", "thing"]] {
+        while let Some(at) = words.windows(phrase.len()).position(|w| w == phrase) {
+            words.drain(at..at + phrase.len());
+        }
+    }
+    let digits = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit());
+    while let Some(at) = words.iter().position(|w| {
+        ["am", "pm"].iter().any(|half| {
+            w.strip_suffix(half)
+                .is_some_and(|n| n.is_empty() || digits(n))
+        })
+    }) {
+        // "5 pm" and "5:30 pm" are two and three words here; "5pm" and "5:30pm" one and two.
+        let figures = usize::from(words[at].len() == 2) + usize::from(with_minutes);
+        let from = (0..figures).fold(at, |from, _| match from.checked_sub(1) {
+            Some(before) if digits(words[before]) => before,
+            _ => from,
+        });
+        words.drain(from..=at);
+    }
+    if words.last() == Some(&"at") {
+        words.pop();
+    }
+    words.retain(|w| {
+        ![
+            "eod",
+            "cob",
+            "morning",
+            "afternoon",
+            "evening",
+            "night",
+            "tonight",
+            "noon",
+        ]
+        .contains(w)
+    });
+    words.len() < had
+}
+
+/// How many days a unit said after a count is.
+fn days_in(unit: &str) -> Option<i64> {
+    match unit {
+        "day" | "days" => Some(1),
+        "week" | "weeks" => Some(7),
+        _ => None,
+    }
+}
+
+/// A count of days or weeks, in words up to ten or in figures.
+fn count_named(word: &str) -> Option<i64> {
+    const NAMES: [&str; 11] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    if ["a", "an"].contains(&word) {
+        return Some(1);
+    }
+    let count = NAMES.iter().position(|name| *name == word);
+    count
+        .map(|n| n as i64)
+        .or_else(|| word.parse().ok())
+        .filter(|n| (1..=60).contains(n))
+}
+
+/// The first `of_month` on or after `day`, in a month that has one.
+fn next_of_month(of_month: u32, day: i64) -> Option<i64> {
+    let (year, month, _) = civil_from_days(day);
+    (month..month + 3)
+        .map(|m| (year + i64::from((m - 1) / 12), (m - 1) % 12 + 1))
+        .map(|(year, month)| (month, days_from_civil(year, month, of_month)))
+        .find(|(month, date)| *date >= day && civil_from_days(*date).1 == *month)
+        .map(|(_, date)| date)
 }
 
 /// The weekday a word names, full or cut short ("fri", "tues"), 0 for Sunday.
@@ -434,8 +550,11 @@ mod tests {
         let other = read_item("Speaker 3: Build the pipeline {soon}", &[], Some(monday()));
         assert_eq!(
             (other.owner.as_deref(), other.text.as_str(), other.due),
-            (Some("Speaker 3"), "Build the pipeline", None)
+            (Some("Speaker 3"), "Build the pipeline (soon)", None)
         );
+        // The model's way of saying no deadline was named is no deadline.
+        let none = read_item("You: Book the room {none}", &speakers(), Some(monday()));
+        assert_eq!(none.text, "Book the room");
         // No one named, and words that name no day: no owner and no date, never a guess.
         let nobody = read_item("Share pricing after the demo", &speakers(), Some(monday()));
         assert_eq!((nobody.owner, nobody.due), (None, None));
@@ -463,6 +582,29 @@ mod tests {
             ("Dec 5", Some("2026-12-05")),
             ("on 3 Jan", Some("2027-01-03")),
             ("20 Oct", Some("2026-10-20")),
+            ("by Friday evening", Some("2026-11-06")),
+            ("EOD Friday", Some("2026-11-06")),
+            ("Friday at the latest", Some("2026-11-06")),
+            ("coming Friday", Some("2026-11-06")),
+            ("Tuesday morning", Some("2026-11-03")),
+            ("first thing tomorrow", Some("2026-11-03")),
+            ("by end of day tomorrow", Some("2026-11-03")),
+            ("day after tomorrow", Some("2026-11-04")),
+            ("end of day", Some("2026-11-02")),
+            ("tonight", Some("2026-11-02")),
+            ("this evening", Some("2026-11-02")),
+            ("by 5 pm today", Some("2026-11-02")),
+            ("tomorrow at 5:30 pm", Some("2026-11-03")),
+            ("5 Dec 5pm", Some("2026-12-05")),
+            ("by 5 pm", Some("2026-11-02")),
+            ("in two weeks", Some("2026-11-16")),
+            ("within 3 days", Some("2026-11-05")),
+            ("in a week", Some("2026-11-09")),
+            ("end of next week", Some("2026-11-13")),
+            ("by the 15th", Some("2026-11-15")),
+            ("the 1st", Some("2026-12-01")),
+            ("next month", None),
+            ("in a couple of weeks", None),
             ("after the demo", None),
             ("soon", None),
             ("", None),

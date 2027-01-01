@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::atomic::AtomicBool;
 
+use utter_core::meetings::slicing::{Sample, floats};
 use utter_core::meetings::speech::{self, silero};
 
 use crate::models::{self, ModelError, ModelSpec};
@@ -108,13 +109,13 @@ impl SileroVad {
 
     /// One speech probability per 4,096 samples (256 ms) of 16 kHz mono `samples`, from a fresh
     /// state; a last short chunk is padded with its last sample.
-    pub fn chunk_probabilities(&mut self, samples: &[f32]) -> Vec<f32> {
+    pub fn chunk_probabilities<S: Sample>(&mut self, samples: &[S]) -> Vec<f32> {
         // SAFETY: `raw` is a live model.
         unsafe { SherpaOnnxSileroVadProbabilityReset(self.raw.as_ptr()) };
         let mut context = [0.0f32; silero::CONTEXT_SAMPLES];
         samples
             .chunks(silero::CHUNK_SAMPLES)
-            .map(|piece| self.score(piece, &mut context))
+            .map(|piece| self.score(&floats(piece), &mut context))
             .collect()
     }
 
@@ -147,7 +148,7 @@ impl SileroVad {
     }
 
     /// Where `samples` (16 kHz mono) hold speech, by [`speech::SegmentationConfig::utter`].
-    pub fn speech(&mut self, samples: &[f32]) -> Vec<speech::SpeechRegion> {
+    pub fn speech<S: Sample>(&mut self, samples: &[S]) -> Vec<speech::SpeechRegion> {
         let probabilities = self.chunk_probabilities(samples);
         speech::segment_speech(
             &probabilities,

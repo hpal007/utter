@@ -195,13 +195,6 @@ export const SETTING_GROUPS: SettingGroup[] = [
     rows: [{ key: "appearance", label: "Theme", sub: "Light, dark, or as this computer is set." }],
   },
   {
-    title: "Overlay",
-    purpose: "The small black pill that shows while a meeting records.",
-    rows: [
-      { key: "overlay_place", label: "Overlay position", sub: "Drag a meeting's circle anywhere. Reset puts it back at the bottom centre." },
-    ],
-  },
-  {
     title: "Speech",
     purpose: "Which model hears you, and in what language.",
     rows: [

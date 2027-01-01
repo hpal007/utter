@@ -164,37 +164,3 @@ input.sheet-field:focus-visible,
   color: var(--ink-2);
   font-size: var(--t-small);
 }
-
-.model-sheet button {
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--field-line);
-  border-radius: var(--r-control);
-  background: var(--field);
-  box-shadow: none;
-  color: var(--ink);
-  font: 400 var(--t-ui) / 1 var(--font-ui);
-}
-
-.model-sheet button:hover:not(:disabled) {
-  background: var(--fill);
-}
-
-.model-sheet button.sheet-small {
-  flex: none;
-  padding: 0 12px;
-}
-
-.model-sheet button.sheet-go {
-  border-color: var(--strong);
-  background: var(--strong);
-  color: var(--on-strong);
-}
-
-.model-sheet button.sheet-go:hover:not(:disabled) {
-  background: var(--strong);
-}
-
-.model-sheet button:disabled {
-  opacity: 0.4;
-}

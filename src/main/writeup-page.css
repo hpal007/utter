@@ -35,23 +35,6 @@
   gap: 8px;
 }
 
-.writeup-acts button.day-button {
-  margin: 0;
-}
-
-.writeup-acts button.day-button .icon {
-  width: 15px;
-  height: 15px;
-}
-
-.writeup-acts button.head-button {
-  height: 34px;
-}
-
-.writeup-acts button.head-more {
-  width: 34px;
-}
-
 .writeup-main {
   min-height: 0;
   display: flex;
@@ -99,7 +82,7 @@
 
 /* What the call came to, read first. */
 .writeup-outcome {
-  font-size: 21px;
+  font-size: var(--t-title);
   font-weight: 300;
   line-height: 1.36;
   letter-spacing: -0.012em;
@@ -186,7 +169,7 @@ button.task:hover {
 }
 
 .task.done .task-box {
-  border: 0;
+  border-color: var(--strong);
   background: var(--strong);
   color: var(--on-strong);
 }

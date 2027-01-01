@@ -21,6 +21,8 @@ pub struct DictionaryStore {
     path: PathBuf,
     forgotten_path: PathBuf,
     pending_path: PathBuf,
+    /// A file that neither read nor could be copied aside: nothing is saved over it.
+    held: Option<PathBuf>,
     current: Mutex<State>,
     /// The word deleted last, whole, for the Writing page's Undo. Kept in memory only.
     removed: Mutex<Option<DictionaryEntry>>,
@@ -63,24 +65,31 @@ impl DictionaryStore {
     pub fn load(dir: &Path) -> Self {
         let path = dir.join("dictionary.json");
         let now = now_seconds();
+        let mut held = None;
+        // A file that could not be copied aside is never written over.
+        let mut set_aside = |path: &Path| {
+            if !keep_aside(dir, path) {
+                held.get_or_insert_with(|| path.to_path_buf());
+            }
+        };
         let mut document = match std::fs::read_to_string(&path) {
             Ok(text) => match export::decode_lossy(&text, now) {
                 Some((document, 0)) => document,
                 Some((document, unreadable)) => {
                     tracing::warn!(unreadable, "dictionary entries skipped as unreadable");
-                    keep_aside(dir, &path);
+                    set_aside(&path);
                     document
                 }
                 None => {
                     tracing::warn!("dictionary.json is unreadable; starting empty");
-                    keep_aside(dir, &path);
+                    set_aside(&path);
                     Document::default()
                 }
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Document::default(),
             Err(error) => {
                 tracing::warn!(%error, "dictionary.json could not be read; starting empty");
-                keep_aside(dir, &path);
+                set_aside(&path);
                 Document::default()
             }
         };
@@ -92,19 +101,14 @@ impl DictionaryStore {
             }
         }
         let forgotten_path = dir.join("forgotten-words.json");
-        let forgotten = std::fs::read_to_string(&forgotten_path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let forgotten = read_json(&forgotten_path, &mut set_aside);
         let pending_path = dir.join("pending-corrections.json");
-        let pending = std::fs::read_to_string(&pending_path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let pending = read_json(&pending_path, &mut set_aside);
         Self {
             path,
             forgotten_path,
             pending_path,
+            held,
             current: Mutex::new(State {
                 document,
                 forgotten,
@@ -427,13 +431,17 @@ impl DictionaryStore {
         let mut state = self.lock();
         let mut next = state.clone();
         change(&mut next)?;
+        if let Some(path) = &self.held {
+            return Err(format!(
+                "Not saved: {} could not be read or copied, and saving would lose it. Mend it, then open Utter again.",
+                path.display()
+            ));
+        }
         let write = |path: &Path, text: &str| -> std::io::Result<()> {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)?;
             }
-            let temporary = path.with_extension("json.tmp");
-            std::fs::write(&temporary, text)?;
-            std::fs::rename(&temporary, path)
+            crate::meeting::write_whole(path, text)
         };
         if next.document != state.document {
             let dictionary = export::encode(&next.document.entries, &next.document.snippets);
@@ -463,15 +471,34 @@ impl DictionaryStore {
     }
 }
 
-/// Copies the dictionary file to `dictionary-unreadable-<ms>.json` beside it.
-fn keep_aside(dir: &Path, path: &Path) {
+/// Copies a file that did not read to `<name>-unreadable-<ms>.json` beside it; whether it could.
+fn keep_aside(dir: &Path, path: &Path) -> bool {
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
     let aside = dir.join(format!(
-        "dictionary-unreadable-{}.json",
+        "{name}-unreadable-{}.json",
         crate::history::now_ms()
     ));
-    if let Err(error) = std::fs::copy(path, &aside) {
-        tracing::error!(%error, "dictionary.json not copied aside");
-    }
+    std::fs::copy(path, &aside)
+        .inspect_err(|error| tracing::error!(%error, %name, "a file was not copied aside"))
+        .is_ok()
+}
+
+/// What the JSON file at `path` holds: nothing when there is none, or when it does not read,
+/// which `set_aside` is told of.
+fn read_json<T: Default + serde::de::DeserializeOwned>(
+    path: &Path,
+    set_aside: &mut impl FnMut(&Path),
+) -> T {
+    let read = match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| e.to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return T::default(),
+        Err(error) => Err(error.to_string()),
+    };
+    read.unwrap_or_else(|error| {
+        tracing::warn!(%error, file = %path.display(), "a file did not read; starting empty");
+        set_aside(path);
+        T::default()
+    })
 }
 
 /// Adds a learned boost, counted as used once, with the form it was heard as; `None` when the
@@ -540,6 +567,27 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The dictionary's file is a folder here: neither read nor copied, so never replaced.
+    #[test]
+    fn a_file_that_cannot_be_copied_aside_is_never_written_over() {
+        let t = Temporary::new("held");
+        std::fs::create_dir(t.0.join("forgotten-words.json")).expect("dir");
+        let store = DictionaryStore::load(&t.0);
+        let saved = store.update(|state| {
+            state.document.entries.push(DictionaryEntry::new(
+                new_id(),
+                "Vilmora".into(),
+                Kind::Boost,
+                None,
+                Source::Learned,
+            ));
+            Ok(())
+        });
+        assert!(saved.expect_err("refused").contains("forgotten-words.json"));
+        assert!(store.get().entries.is_empty());
+        assert!(!t.0.join("dictionary.json").exists());
     }
 
     /// Entries that do not read are kept in a copy of the file before the next save drops them.

@@ -61,7 +61,7 @@ pub(crate) fn keys_capture(app: &App) -> Exit {
         eprintln!(
             "{}",
             Out::stderr().say(&format!(
-                "Press the keys, then {enter} to keep them; Escape keeps them too, or cancels when none are shown. Shortcuts are off until then (30 s at most)."
+                "Press the keys, then {enter} to keep them; Escape cancels. Shortcuts are off until then (30 s at most)."
             ))
         );
     }

@@ -67,6 +67,8 @@ export class WordsPage implements Page {
   private query = "";
   private said: string | null = null;
   private saidTimer = 0;
+  /** A word is being deleted. */
+  private removing = false;
   /** The word deleted, while its Undo shows. */
   private undoable: { id: string } | null = null;
   private typingTimer = 0;
@@ -105,7 +107,7 @@ export class WordsPage implements Page {
       event.preventDefault();
       void this.addCopied(copied);
     });
-    const add = el("button", { type: "button", class: "head-button" }, icon([PLUS]), this.addLabel);
+    const add = el("button", { type: "button", class: "btn" }, icon([PLUS]), this.addLabel);
     add.addEventListener("click", () => this.add());
     fill(
       this.root,
@@ -289,13 +291,21 @@ export class WordsPage implements Page {
     );
   }
 
+  /** Deletes a word at once, with Undo for a while. A press while one is being deleted does
+   * nothing, so a double click takes one word. */
+  private async removeWord(word: Word) {
+    if (this.removing) return;
+    this.removing = true;
+    const why = await this.change([{ cmd: "words.rm", args: { word: word.id } }]);
+    this.removing = false;
+    if (why === null) this.say(`Deleted “${word.word}”.`, { id: word.id });
+    else this.say(why);
+  }
+
+  /** Deletes a word at once; asks first for a snippet, which has no Undo. */
   private remove(row: Word | SnippetInfo) {
     if ("word" in row) {
-      confirmSheet(`Delete “${row.word}”?`, "Utter forgets the word and the ways it was heard.", async () => {
-        const why = await this.change([{ cmd: "words.rm", args: { word: row.id } }]);
-        if (why === null) this.say(`Deleted “${row.word}”.`, { id: row.id });
-        return why;
-      });
+      void this.removeWord(row);
     } else {
       confirmSheet(`Delete “${row.command}”?`, "Saying it no longer pastes the text.", () =>
         this.change([{ cmd: "words.snippet_rm", args: { command: row.id } }]),

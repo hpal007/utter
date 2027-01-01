@@ -12,7 +12,7 @@ use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig};
 use utter_core::dictionary::hotwords::hotwords_line;
 use utter_core::meetings::speech::SpeechChunks;
 
-use super::tiny::Tiny;
+use super::tiny::{self, Tiny};
 use super::{AsrError, Heard, Hotwords, LiveLine, SAMPLE_RATE};
 use crate::vad::{SileroStream, SileroVad};
 
@@ -45,6 +45,8 @@ static FAILURES: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Purpose {
     Dictation,
+    /// Part of a dictation, read while it is spoken.
+    Stretch,
     LiveLine,
     MeetingPiece,
 }
@@ -53,6 +55,7 @@ impl Purpose {
     fn name(self) -> &'static str {
         match self {
             Self::Dictation => "dictation",
+            Self::Stretch => "stretch",
             Self::LiveLine => "live line",
             Self::MeetingPiece => "meeting piece",
         }
@@ -180,7 +183,10 @@ impl Whole {
                 }
             }
         }
-        let text = texts.join(" ");
+        let text = match &self.0 {
+            Model::Tiny(_) => tiny::joined(texts),
+            Model::Cohere(_) => texts.join(" "),
+        };
         let reads = READS.fetch_add(1, Ordering::Relaxed) + 1;
         tracing::info!(
             target: "whole",

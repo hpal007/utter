@@ -2,14 +2,13 @@
 //! under the pointer, its bars following the voice, grey while the key is held and white once the
 //! recording is locked, and lets every click through. A recording meeting's stays up with the time it
 //! has run under its bars: a click opens the live transcript, and dragged, it stays where it was
-//! dropped. A dictation comes before a meeting, whose circle comes back after it. One window for both;
-//! the page (`src/circle/`) moves the circle inside it.
+//! dropped until that meeting ends: the next one rises at the bottom middle again. A dictation comes
+//! before a meeting, whose circle comes back after it. One window for both; the page (`src/circle/`)
+//! moves the circle inside it.
 
 use crate::floating;
-use crate::settings::{OverlayPlace, SettingsStore};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_specta::Event;
@@ -88,10 +87,22 @@ struct Placed {
     window: (f64, f64),
 }
 
+/// Where a meeting's circle was dropped on its screen, in shares of the screen's usable area, 0.0 to
+/// 1.0: `x` its middle across, `y` down to its edge nearest the screen's edge (its bottom edge in the
+/// lower half, its top edge in the upper half). A share, so it lands in the same place on a screen of
+/// another size.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Dropped {
+    x: f64,
+    y: f64,
+}
+
 struct Circle {
     /// A dictation recording: its level, and whether it is locked.
     dictation: Option<(f32, bool)>,
     meeting: Option<CircleSound>,
+    /// Where this meeting's circle was dropped; `None` for the bottom middle.
+    dropped: Option<Dropped>,
     shown: Option<Look>,
     /// When the circle last started on its way out.
     left: Option<Instant>,
@@ -104,6 +115,7 @@ struct Circle {
 static CIRCLE: Mutex<Circle> = Mutex::new(Circle {
     dictation: None,
     meeting: None,
+    dropped: None,
     shown: None,
     left: None,
     moves: 0,
@@ -116,8 +128,6 @@ static CIRCLE: Mutex<Circle> = Mutex::new(Circle {
     },
     placed: None,
 });
-/// Whether a press on the circle is being followed.
-static DRAGGING: AtomicBool = AtomicBool::new(false);
 
 fn lock() -> MutexGuard<'static, Circle> {
     CIRCLE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -152,26 +162,19 @@ pub fn words<R: Runtime>(app: &AppHandle<R>, words: &CircleWords) {
     }
 }
 
-/// Shows a meeting recording; `None` once none does. Any thread.
+/// Shows a meeting recording; `None` once none does, which also forgets where its circle was dropped.
+/// Any thread.
 pub fn meeting<R: Runtime>(app: &AppHandle<R>, recording: Option<CircleSound>) {
     let drawn = {
         let mut circle = lock();
         circle.meeting = recording;
+        if circle.meeting.is_none() {
+            circle.dropped = None;
+        }
         refresh(app, &mut circle)
     };
     if let Some(moves) = drawn {
         redraw(app, moves);
-    }
-}
-
-/// Moves a meeting's circle when its place was put back in Settings. Any thread.
-pub fn settings_changed<R: Runtime>(app: &AppHandle<R>) {
-    let (shown, moves) = {
-        let circle = lock();
-        (circle.shown, circle.moves)
-    };
-    if shown == Some(Look::Meeting) && !DRAGGING.load(Ordering::SeqCst) {
-        draw(app, moves);
     }
 }
 
@@ -188,7 +191,7 @@ fn wanted(dictation: Option<(f32, bool)>, meeting: bool) -> Option<Look> {
 /// [`redraw`] once the lock is let go: on the main thread, drawing runs at once and takes it again.
 fn refresh<R: Runtime>(app: &AppHandle<R>, circle: &mut Circle) -> Option<u64> {
     let mut next = wanted(circle.dictation, circle.meeting.is_some());
-    if next == Some(Look::Meeting) && circle.shown != next && dropped_place(app).is_some() {
+    if next == Some(Look::Meeting) && circle.shown != next && circle.dropped.is_some() {
         // It comes back somewhere else: the dictation's circle leaves first. The meeting's next
         // level, in a moment, brings it.
         let leaving = circle.left.is_some_and(|at| at.elapsed() < LEAVE);
@@ -271,11 +274,6 @@ fn send<R: Runtime>(app: &AppHandle<R>, state: &CircleState) {
     }
 }
 
-/// Where a meeting's circle was dropped; `None` for the bottom middle.
-fn dropped_place<R: Runtime>(app: &AppHandle<R>) -> Option<OverlayPlace> {
-    app.try_state::<Arc<SettingsStore>>()?.get().overlay_place
-}
-
 /// Puts the window where the circle it shows belongs, on the screen under the pointer, unless it is
 /// there. Main thread.
 fn place<R: Runtime>(app: &AppHandle<R>, circle: &mut Circle) {
@@ -287,16 +285,18 @@ fn place<R: Runtime>(app: &AppHandle<R>, circle: &mut Circle) {
     };
     let area = floating::area_in_points(&monitor);
     let dropped = (circle.drawn.look == Look::Meeting)
-        .then(|| dropped_place(app))
+        .then_some(circle.dropped)
         .flatten();
     let (at, base) = match dropped {
         Some(place) => (dropped_at(area, place), (HEIGHT - SIZE) / 2.0),
         None => at_the_edge(area, floating::bottom_in_points(&monitor)),
     };
+    let rises = dropped.is_none();
     let there = circle.placed.is_some_and(|placed| {
         (placed.circle.0 - at.0).abs() < 0.5 && (placed.circle.1 - at.1).abs() < 0.5
     });
-    if there {
+    // Dropped right at the bottom middle, the next circle there still rises.
+    if there && circle.drawn.rises == rises {
         return;
     }
     let position = floating::position_on(&monitor, window_at(at, base));
@@ -309,7 +309,7 @@ fn place<R: Runtime>(app: &AppHandle<R>, circle: &mut Circle) {
         window: floating::in_units(position),
     });
     circle.drawn.base = base;
-    circle.drawn.rises = dropped.is_none();
+    circle.drawn.rises = rises;
     circle.drawn.arrival = circle.drawn.arrival.wrapping_add(1);
 }
 
@@ -330,16 +330,11 @@ fn at_the_edge(area: (f64, f64, f64, f64), bottom: f64) -> ((f64, f64), f64) {
 
 /// The circle's top-left dropped at `place` in a usable area: its middle at its share across and its
 /// nearer edge at its share down, kept [`EDGE_GAP`] inside the area.
-fn dropped_at(area: (f64, f64, f64, f64), place: OverlayPlace) -> (f64, f64) {
+fn dropped_at(area: (f64, f64, f64, f64), place: Dropped) -> (f64, f64) {
     let (left, top, width, height) = area;
-    let whole = f64::from(OverlayPlace::WHOLE);
-    let x = left + width * f64::from(place.x) / whole - SIZE / 2.0;
-    let edge = top + height * f64::from(place.y) / whole;
-    let y = if place.in_upper_half() {
-        edge
-    } else {
-        edge - SIZE
-    };
+    let x = left + width * place.x - SIZE / 2.0;
+    let edge = top + height * place.y;
+    let y = if place.y < 0.5 { edge } else { edge - SIZE };
     let within = |at: f64, from: f64, room: f64| {
         let least = from + EDGE_GAP;
         at.clamp(least, (from + room - EDGE_GAP - SIZE).max(least))
@@ -348,16 +343,13 @@ fn dropped_at(area: (f64, f64, f64, f64), place: OverlayPlace) -> (f64, f64) {
 }
 
 /// The place of a circle dropped with its top-left at `at`, as [`dropped_at`] reads it.
-fn place_of(area: (f64, f64, f64, f64), at: (f64, f64)) -> OverlayPlace {
+fn place_of(area: (f64, f64, f64, f64), at: (f64, f64)) -> Dropped {
     let (left, top, width, height) = area;
     let middle = (at.0 + SIZE / 2.0, at.1 + SIZE / 2.0);
     let upper = middle.1 < top + height / 2.0;
     let edge = if upper { at.1 } else { at.1 + SIZE };
-    let share = |at: f64, from: f64, across: f64| {
-        let share = ((at - from) / across * f64::from(OverlayPlace::WHOLE)).round();
-        share.clamp(0.0, f64::from(OverlayPlace::WHOLE)) as u16
-    };
-    OverlayPlace {
+    let share = |at: f64, from: f64, across: f64| ((at - from) / across).clamp(0.0, 1.0);
+    Dropped {
         x: share(middle.0, left, width),
         y: share(edge, top, height),
     }
@@ -400,18 +392,16 @@ fn on_circle((x, y): (f64, f64), base: f64) -> bool {
 }
 
 /// A press on a meeting's circle: while the button is held it follows the pointer, and dropped, it
-/// stays there, which `overlay_place` keeps; one that does not move opens the live transcript.
+/// stays there until the meeting ends; one that does not move opens the live transcript.
 #[tauri::command]
 pub async fn circle_press(app: AppHandle) -> Result<(), String> {
     if lock().shown != Some(Look::Meeting) {
         return Ok(());
     }
     let handle = app.clone();
-    DRAGGING.store(true, Ordering::SeqCst);
     let moved = tauri::async_runtime::spawn_blocking(move || drag(&handle))
         .await
         .map_err(|error| error.to_string());
-    DRAGGING.store(false, Ordering::SeqCst);
     if moved? {
         return Ok(());
     }
@@ -433,10 +423,6 @@ fn drag(app: &AppHandle) -> bool {
     let began = Instant::now();
     let mut at = None;
     while held() && began.elapsed() < MAX_DRAG_TIME {
-        // A dictation takes the window.
-        if lock().shown != Some(Look::Meeting) {
-            return true;
-        }
         std::thread::sleep(DRAG_POLL);
         let Some(now) = floating::pointer() else {
             continue;
@@ -446,7 +432,17 @@ fn drag(app: &AppHandle) -> bool {
             continue;
         }
         let next = (origin.0 + dx, origin.1 + dy);
+        let mut circle = lock();
+        // A dictation takes the window, or the meeting ended.
+        if circle.shown != Some(Look::Meeting) {
+            return true;
+        }
         at = Some(next);
+        // Known as it moves, so what comes next goes to its own place from here.
+        circle.placed = Some(Placed {
+            circle: (placed.circle.0 + dx / scale, placed.circle.1 + dy / scale),
+            window: next,
+        });
         move_window(app, floating::position_at(next));
     }
     let Some(at) = at else {
@@ -471,7 +467,7 @@ fn move_window(app: &AppHandle, position: tauri::Position) {
 }
 
 /// Keeps the circle whose window was dropped at `at`, `scale` units to a point, on the screen under
-/// its middle, and saves its place.
+/// its middle, there until the meeting ends.
 fn settle(app: &AppHandle, at: (f64, f64), scale: f64) {
     let base = lock().drawn.base;
     let left = at.0 + (WIDTH - SIZE) / 2.0 * scale;
@@ -492,21 +488,20 @@ fn settle(app: &AppHandle, at: (f64, f64), scale: f64) {
     let position = floating::position_on(&monitor, window_at(circle_at, base));
     {
         let mut circle = lock();
+        // The meeting ended, or a dictation took the circle, as it was let go.
+        if circle.shown != Some(Look::Meeting) {
+            return;
+        }
+        circle.dropped = Some(place);
         circle.placed = Some(Placed {
             circle: circle_at,
             window: floating::in_units(position),
         });
         circle.drawn.rises = false;
         send(app, &circle.drawn);
+        move_window(app, position);
     }
-    move_window(app, position);
     tracing::info!(x = place.x, y = place.y, "the circle was dragged");
-    let store = app.state::<Arc<SettingsStore>>();
-    if let Err(error) =
-        crate::control::update_settings(&store, |settings| settings.overlay_place = Some(place))
-    {
-        tracing::warn!(%error, "the circle's new place not saved");
-    }
 }
 
 #[cfg(test)]
@@ -543,7 +538,6 @@ mod tests {
         let area = (0.0, 25.0, 1000.0, 775.0);
         for at in [(200.0, 100.0), (700.0, 600.0)] {
             let (x, y) = dropped_at(area, place_of(area, at));
-            // To a thousandth of the screen.
             assert!((x - at.0).abs() < 1.0 && (y - at.1).abs() < 1.0, "{at:?}");
         }
         let corner = dropped_at(area, place_of(area, (990.0, 790.0)));

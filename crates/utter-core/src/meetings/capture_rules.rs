@@ -102,6 +102,12 @@ pub enum CaptureEvent {
         reason: String,
         at: f64,
     },
+    /// The half's file is written again, silence in it from `at` for the `seconds` it missed.
+    WriteResumed {
+        side: CallSide,
+        at: f64,
+        seconds: f64,
+    },
     /// The echo canceller refused your side's frame `at` seconds in, so its echo is left in.
     EchoRefused { reason: String, at: f64 },
     /// The canceller took a frame again, `at` seconds into your side.
@@ -255,6 +261,12 @@ impl CaptureLog {
             CaptureEvent::WriteFailed { side, reason, at } => {
                 if !self.unwritten.iter().any(|gap| gap.side == side) {
                     self.unwritten.push(CaptureGap::new(side, at, at, &reason));
+                }
+            }
+            CaptureEvent::WriteResumed { side, at, seconds } => {
+                if let Some(open) = self.unwritten.iter().position(|gap| gap.side == side) {
+                    let gap = self.unwritten.remove(open);
+                    self.add(CaptureGap::new(side, at, at + seconds, &gap.reason));
                 }
             }
             CaptureEvent::EchoRefused { reason, at } => match self.echo_refused.last_mut() {
@@ -694,6 +706,23 @@ mod tests {
     }
 
     use CallSide::{Them, You};
+
+    #[test]
+    fn a_half_written_again_has_one_gap_and_no_warning() {
+        let mut log = CaptureLog::new();
+        log.record(write_failed(You, "the disk is full", 60.0));
+        assert!(!log.warnings().is_empty());
+        log.record(CaptureEvent::WriteResumed {
+            side: You,
+            at: 60.0,
+            seconds: 30.0,
+        });
+        assert!(log.warnings().is_empty());
+        log.close(200.0);
+        let gaps = log.gaps();
+        assert_eq!(gaps.len(), 1);
+        assert_eq!((gaps[0].start, gaps[0].end), (60.0, 90.0));
+    }
 
     #[test]
     fn the_live_view_warns_while_a_side_is_missing() {

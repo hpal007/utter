@@ -49,11 +49,18 @@ pub struct RecordedIn {
 /// calendar, else the one under way (or starting within [`EARLY_MS`](crate::meeting::EARLY_MS))
 /// whose start is nearest to now. `None` without the Calendars permission.
 pub fn recorded_in(now_ms: i64, named: Option<&str>) -> Option<RecordedIn> {
+    // On Windows the events known are those of connected accounts, and asking for the access
+    // could wait on the network.
+    #[cfg(not(windows))]
     if access() != CalendarAccess::Granted {
         return None;
     }
     let early = crate::meeting::EARLY_MS;
-    event_among(events(now_ms - BEHIND_MS, now_ms + early), named, now_ms)
+    event_among(
+        known_events(now_ms - BEHIND_MS, now_ms + early),
+        named,
+        now_ms,
+    )
 }
 
 fn event_among(events: Vec<Event>, named: Option<&str>, now_ms: i64) -> Option<RecordedIn> {
@@ -92,6 +99,19 @@ pub fn events(from_ms: i64, to_ms: i64) -> Vec<Event> {
     #[cfg(not(windows))]
     {
         utter_platform::calendar::events(from_ms, to_ms)
+    }
+}
+
+/// [`events`], never waiting on the network, for a meeting's start: on Windows those of the last
+/// read, which the menu bar icon makes each minute.
+pub fn known_events(from_ms: i64, to_ms: i64) -> Vec<Event> {
+    #[cfg(windows)]
+    {
+        crate::calendar_accounts::known_events(from_ms, to_ms)
+    }
+    #[cfg(not(windows))]
+    {
+        events(from_ms, to_ms)
     }
 }
 

@@ -10,6 +10,8 @@
  * Done keeps it finished (`onboarding_done`).
  */
 import "../overlay/tokens.css";
+import "../overlay/motion.css";
+import "../overlay/button.css";
 import "./Onboarding.css";
 import {
   commands,
@@ -178,7 +180,7 @@ async function pull(role: Role, model: Model) {
     { cmd: "models.pull", args: { id: model.id, onboarding: true } },
     (progress) => {
       pulling = { role, done: progress.done_mb, total: progress.total_mb };
-      draw();
+      drawProgress();
     },
   );
   pulling = null;
@@ -219,10 +221,10 @@ const back = () => go(STEPS[Math.max(0, STEPS.indexOf(step) - 1)]);
 // ---- drawing ----
 
 /** A button that runs `run` when clicked; without one it is drawn disabled. */
-function button(words: string, run: (() => void) | null, kind = "") {
+function button(words: string, run: (() => void) | null, kind = "main") {
   const element = el(
     "button",
-    { class: `ob-btn ${kind}`, type: "button", disabled: !run },
+    { class: `btn ${kind}`, type: "button", disabled: !run },
     words,
   );
   return run ? withClick(element, run) : element;
@@ -251,6 +253,16 @@ function bar(): HTMLElement {
     { class: "ob-progress" },
     el("b", { style: `width:${(share * 100).toFixed(1)}%` }),
   );
+}
+
+/** Moves the bar and its size on, leaving the buttons as they are: a tick comes four times a
+ * second, and one replaced between a press and its release would not be clicked. */
+function drawProgress() {
+  const shown = root?.querySelector(".ob-progress");
+  if (!shown) return;
+  const line = shown.closest(".ob-row")?.querySelector(".ob-small");
+  if (line) line.textContent = sofar();
+  shown.replaceWith(bar());
 }
 
 /** "32 MB of 71 MB". */
@@ -371,7 +383,7 @@ function modelRow(role: Role): HTMLElement {
       side = bar();
       break;
     case "waiting":
-      side = button("Next", null);
+      side = small("Waiting");
       break;
     default: {
       // Speech goes first: cleanup is the larger, and nothing can be dictated without speech.
@@ -475,7 +487,7 @@ function meetingsScreen(): Screen {
   );
   const calendar = ok("calendars")
     ? done("Allowed")
-    : button("Allow", () => void allow("calendars"), "ghost");
+    : button("Allow", () => void allow("calendars"), "");
   const skip = withClick(
     el("button", { class: "ob-link", type: "button" }, "Skip"),
     forward,
@@ -509,7 +521,7 @@ function meetingsScreen(): Screen {
             "span",
             { class: "ob-grow" },
             el("b", {}, "Ask to record calls"),
-            small("A pill asks when a call starts"),
+            small("A banner asks when a call starts"),
           ),
           toggle,
         ),

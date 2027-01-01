@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use utter_core::history::insights;
+use utter_core::history::item::Item;
 
 /// History, or why it could not be opened.
 #[derive(Debug)]
@@ -334,26 +335,34 @@ impl utter_core::time::LocalCalendar for OsCalendar {
     }
 }
 
-/// Computes the stats from all of History. Blocking.
+/// The stats from all of History, worked out again only once it or the day has changed. Blocking.
 pub fn insights(history: &History) -> Result<InsightsInfo, String> {
-    let items = history.all()?;
+    let now_ms = crate::history::now_ms();
+    let local = now_ms + utter_platform::clock::offset_seconds(now_ms) * 1000;
+    history.figures(local.div_euclid(86_400_000), |items| {
+        worked_out(items, now_ms)
+    })
+}
+
+/// The stats from `items`, as they stand at `now_ms`.
+pub(crate) fn worked_out(items: &[Item], now_ms: i64) -> InsightsInfo {
     let calendar = OsCalendar {
         first_weekday: utter_platform::clock::first_weekday(),
         offsets: std::sync::Mutex::new(std::collections::HashMap::new()),
     };
     let mut ids = std::collections::HashMap::new();
-    for item in &items {
+    for item in items {
         if let (Some(app), Some(id)) = (&item.app, &item.bundle_id) {
             ids.insert(app.clone(), id.clone());
         }
     }
-    let summary = insights::compute(&items, crate::history::now_ms(), &calendar);
+    let summary = insights::compute(items, now_ms, &calendar);
     let percent = |share: f64| (share * 100.0).round() as u32;
     let total = summary
         .latency
         .iter()
         .find(|l| l.stage == insights::Stage::Total);
-    Ok(InsightsInfo {
+    InsightsInfo {
         empty: summary.is_empty,
         today: summary.today.into(),
         week: summary.week.into(),
@@ -419,7 +428,7 @@ pub fn insights(history: &History) -> Result<InsightsInfo, String> {
             mismatched: d.mismatched as u32,
             offered: d.offered as u32,
         }),
-    })
+    }
 }
 
 #[cfg(test)]

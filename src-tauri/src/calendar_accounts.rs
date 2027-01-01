@@ -63,6 +63,9 @@ struct Session {
     expired: bool,
     /// The provider's events from its last good read.
     events: Vec<Event>,
+    /// When the provider last could not be reached, and why: not asked again for [`CACHE_FOR`],
+    /// as each try may wait its whole time limit.
+    unreached: Option<(Instant, String)>,
 }
 
 #[derive(Debug, Default)]
@@ -73,6 +76,9 @@ struct State {
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);
+/// Each account's events from its last good read, for [`known_events`]: apart from [`STATE`],
+/// which is held while the network answers.
+static KNOWN: LazyLock<Mutex<Vec<Vec<Event>>>> = LazyLock::new(Mutex::default);
 /// The sign-in waiting for the browser for each provider: setting the flag stops it.
 static WAITING: LazyLock<Mutex<HashMap<Provider, Arc<AtomicBool>>>> = LazyLock::new(Mutex::default);
 static HTTP: LazyLock<reqwest::blocking::Client> = LazyLock::new(fetch::client);
@@ -140,6 +146,11 @@ fn access_token(
     if session.expired {
         return Ok(None);
     }
+    if let Some((at, why)) = &session.unreached
+        && at.elapsed() < CACHE_FOR
+    {
+        return Err(why.clone());
+    }
     match fetch::refresh(&HTTP, provider, &client, &refresh_token, now_ms) {
         Ok(mut granted) => {
             if let Some(new) = granted.refresh_token.take()
@@ -151,6 +162,7 @@ fn access_token(
             if granted.account.is_none() {
                 granted.account = session.granted.as_ref().and_then(|g| g.account.clone());
             }
+            session.unreached = None;
             session.granted = Some(granted.clone());
             Ok(Some(granted))
         }
@@ -161,7 +173,11 @@ fn access_token(
             session.events.clear();
             Ok(None)
         }
-        Err(refused) => Err(refused.sentence()),
+        Err(refused) => {
+            let why = refused.sentence();
+            session.unreached = Some((Instant::now(), why.clone()));
+            Err(why)
+        }
     }
 }
 
@@ -183,13 +199,19 @@ pub fn events(from_ms: i64, to_ms: i64) -> Vec<Event> {
             read(&mut state, provider, read_from, read_to, now_ms);
         }
         state.read = Some((Instant::now(), read_from, read_to));
+        keep_known(&state);
     }
-    let accounts = Provider::ALL
-        .into_iter()
-        .filter_map(|provider| state.sessions.get(&provider))
-        .map(|session| {
-            session
-                .events
+    drop(state);
+    known_events(from_ms, to_ms)
+}
+
+/// The events of the last read overlapping `from_ms` to `to_ms`, soonest first, without waiting
+/// for one under way.
+pub fn known_events(from_ms: i64, to_ms: i64) -> Vec<Event> {
+    let accounts = known()
+        .iter()
+        .map(|events| {
+            events
                 .iter()
                 .filter(|event| calendar::overlaps(event, from_ms, to_ms))
                 .cloned()
@@ -197,6 +219,21 @@ pub fn events(from_ms: i64, to_ms: i64) -> Vec<Event> {
         })
         .collect();
     calendar::merge(accounts)
+}
+
+/// Keeps what `state` has read for [`known_events`].
+fn keep_known(state: &State) {
+    *known() = Provider::ALL
+        .into_iter()
+        .filter_map(|provider| state.sessions.get(&provider))
+        .map(|session| session.events.clone())
+        .collect();
+}
+
+fn known() -> MutexGuard<'static, Vec<Vec<Event>>> {
+    KNOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Reads `provider`'s events into its session, asking for a new access token once if the one
@@ -333,6 +370,7 @@ pub fn disconnect(provider_key: &str) -> Result<CalendarAccount, String> {
     let mut state = state();
     state.sessions.remove(&provider);
     state.read = None;
+    keep_known(&state);
     Ok(account(&state, provider))
 }
 

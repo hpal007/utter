@@ -11,7 +11,7 @@ checked against the vendored source or the GitHub release API on 2026-10-12; any
 | Part | Version | Local source |
 |---|---|---|
 | llama.cpp `llama-server` | `b12774`, v1.1.0 (commit 1715275) | [tools/server/README.md](../vendor/speech/llama-cpp/tools/server/README.md) |
-| `reqwest` | 0.13.5 | [reqwest](../vendor/storage/reqwest/), [CHANGELOG](../vendor/storage/reqwest/CHANGELOG.md) |
+| `reqwest` | 0.13.6 | [reqwest](../vendor/storage/reqwest/), [CHANGELOG](../vendor/storage/reqwest/CHANGELOG.md) |
 | `keyring` | 4.2.0 | [keyring-rs](../vendor/storage/keyring-rs/) |
 | `tauri-plugin-shell` | 2.5.0 (vendored from `v2`) | [plugins/shell](../vendor/tauri/tauri-plugins/plugins/shell/src/) |
 | Prompts | `prompts/*.txt` in `utter-core` | [crates/utter-core/prompts](../../crates/utter-core/prompts/) |
@@ -53,9 +53,11 @@ llama-server -m <model.gguf> --alias <model id> --host 127.0.0.1 --port 0
 
 - The on-device path sends the model's training system prompt (`utter_core::models::cleanup_model`) and the bare
   transcript (S1: its control line), not the composed prompt. Which prompt is the entry's `prompt`: `utter`, v3.1's
-  1,929-character rulebook, `utter-v4`, its 103-character first line alone, or `utter-v4-rules`, the
-  2,639-byte rulebook the v4-rules models were trained under (a fine-tune treats its prompt as a trigger, so each model
-  gets the prompt it was trained on); a file of one's own gets v3.1's. The style prompt, script rule
+  1,929-character rulebook, `utter-v4`, its 103-character first line alone, `utter-v4-rules`, the
+  2,639-byte rulebook the v4-rules models were trained under, or `utter-v6-rules`, the same rulebook with a clearer
+  paragraph rule and a bracket rule, 3,204 bytes, for the v5 Gemma model. A fine-tune treats its prompt as a trigger, so
+  each model gets the prompt it was trained on; v5 Gemma is the measured exception (trained under `utter-v4-rules`, it
+  splits long dictations better under `utter-v6-rules`). A file of one's own gets v3.1's. The style prompt, script rule
   and `Prompts/*.txt` are for general models (cloud), not this path.
 - The downloaded models: `utter_core::models::cleanup_catalog` reads `models.json`;
   `utter_engines::cleanup_model` fetches it at launch into `models/cleanup-models.json` and downloads an entry's file at
@@ -85,7 +87,7 @@ llama-server -m <model.gguf> --alias <model id> --host 127.0.0.1 --port 0
   (composed prompt, `cleanupUserMessage`), `utter_core::models::cloud_model` (per-model knobs, `<think>` stripping),
   `utter_engines::cleanup::clean_cloud` and `list_models`, `utter_platform::secrets` (the key, filed under the
   provider's address). `src-tauri/src/cleanup.rs` chooses the path from Settings.
-- Clean-ahead: `src-tauri/src/clean_ahead.rs` cleans a dictation's pieces of 20+ words on its
+- Clean-ahead: `src-tauri/src/clean_ahead.rs` cleans a dictation's pieces of 12+ words on its
   own thread while it is spoken, through the same `Cleanup::run`; `utter_core::dictation::clean_ahead` and
   `dictation_pieces` decide the pieces, find them at key up and join them. On the helper, a piece still in flight at
   key up is waited for.

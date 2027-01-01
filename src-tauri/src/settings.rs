@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use utter_common::settings::file::{Reading, SettingsFile};
+use utter_common::settings::file::{Problem, Reading, SettingsFile};
 pub use utter_common::settings::*;
 use utter_core::shortcuts::Role;
 use utter_core::shortcuts::binding::{Binding, Kind, exact_codes_preserving_sides};
@@ -70,6 +70,15 @@ fn key_name(binding: &Binding) -> Option<String> {
     })
 }
 
+/// Whether `history_retention` was read from a file with these `problems`.
+fn reads_retention(problems: &[Problem]) -> bool {
+    !problems.iter().any(|p| {
+        p.key
+            .as_deref()
+            .is_none_or(|key| key == "history_retention")
+    })
+}
+
 /// Called with the settings after each change.
 type Listener = Box<dyn Fn(&Settings) + Send + Sync>;
 
@@ -79,6 +88,9 @@ struct Inner {
     current: Settings,
     /// What in the file was not used, from the last reading and apply (`utter status`).
     problems: Vec<String>,
+    /// Whether `history_retention` is what the person chose. A file that did not read at launch
+    /// leaves the default in its place, which must not delete what they chose to keep.
+    retention_known: bool,
 }
 
 /// The settings, the file they live in, and who is told when they change.
@@ -106,6 +118,10 @@ impl SettingsStore {
         for problem in &problems {
             tracing::warn!(%problem, "a setting did not read; its default is used");
         }
+        let retention_known = reads_retention(&problems);
+        if !retention_known {
+            tracing::warn!("no old dictation is deleted until history_retention reads");
+        }
         Self {
             inner: Mutex::new(Inner {
                 file,
@@ -114,6 +130,7 @@ impl SettingsStore {
                     .iter()
                     .map(|p| p.with_outcome("defaults are used"))
                     .collect(),
+                retention_known,
             }),
             listener: OnceLock::new(),
         }
@@ -128,6 +145,22 @@ impl SettingsStore {
 
     pub fn get(&self) -> Settings {
         self.lock().current.clone()
+    }
+
+    /// How long dictations are kept, for deleting older ones; `None` while the file's own value
+    /// has not been read, when none may be deleted.
+    pub fn retention_to_apply(&self) -> Option<HistoryRetention> {
+        let inner = self.lock();
+        inner
+            .retention_known
+            .then_some(inner.current.history_retention)
+    }
+
+    /// The file was read again with these `problems`.
+    pub fn reread_with(&self, problems: &[Problem]) {
+        if reads_retention(problems) {
+            self.lock().retention_known = true;
+        }
     }
 
     pub fn path(&self) -> PathBuf {
@@ -180,6 +213,8 @@ impl SettingsStore {
     ) -> std::io::Result<Settings> {
         let mut inner = self.lock();
         let next = make(&mut inner)?;
+        // Changed here, it is chosen.
+        inner.retention_known |= next.history_retention != inner.current.history_retention;
         inner.current = next.clone();
         // Told under the lock, so listeners see changes in the order they were made; a
         // listener must not read the store.
@@ -229,6 +264,40 @@ mod tests {
             "Right Cmd"
         };
         assert_eq!(settings.key_in_effect(Role::Hold).as_deref(), Some(name));
+    }
+
+    #[test]
+    fn nothing_is_deleted_by_a_retention_that_did_not_read() {
+        let dir = folder("retention");
+        let file = dir.join(FILE_NAME);
+        for broken in [
+            "history_retention = \"forever\"\nlanguage = \n",
+            "history_retention = \"for ever\"\n",
+        ] {
+            std::fs::write(&file, broken).expect("write");
+            let store = SettingsStore::load(&dir);
+            assert_eq!(store.retention_to_apply(), None);
+            // Any other change leaves it unread; choosing one settles it.
+            store
+                .update(|s| s.recording_limit_minutes = 10)
+                .expect("update");
+            assert_eq!(store.retention_to_apply(), None);
+            store
+                .update(|s| s.history_retention = HistoryRetention::Forever)
+                .expect("update");
+            assert_eq!(store.retention_to_apply(), Some(HistoryRetention::Forever));
+        }
+        // Mended by hand, or no file at all: the value there is.
+        std::fs::write(&file, "language = \n").expect("write");
+        let store = SettingsStore::load(&dir);
+        store.reread_with(&[]);
+        assert_eq!(
+            store.retention_to_apply(),
+            Some(HistoryRetention::default())
+        );
+        std::fs::remove_file(&file).expect("remove");
+        assert!(SettingsStore::load(&dir).retention_to_apply().is_some());
+        std::fs::remove_dir_all(&dir).expect("clean up");
     }
 
     #[test]

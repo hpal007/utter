@@ -1,6 +1,7 @@
 //! Cuts a long turn into pieces within a model's limit: at the quietest point before the limit, a
 //! short tail joined to the piece before it, and each piece widened by a margin of real audio.
-//! The whole half is in memory, so there is no reading in windows.
+//! The whole half is in memory as 16-bit samples, half the size of floats; a piece becomes floats
+//! only as it is read.
 
 use std::ops::Range;
 
@@ -18,6 +19,29 @@ pub const MINIMUM_SAMPLES: usize = 4_800;
 /// The longest piece Nemotron reads in one go: 120 s.
 pub const NEMOTRON_LIMIT: usize = 120 * 16_000;
 
+/// One sample of a half: 16-bit as its file has it, or a float already.
+pub trait Sample: Copy {
+    /// The sample from -1 to 1.
+    fn value(self) -> f32;
+}
+
+impl Sample for f32 {
+    fn value(self) -> f32 {
+        self
+    }
+}
+
+impl Sample for i16 {
+    fn value(self) -> f32 {
+        f32::from(self) / 32_768.0
+    }
+}
+
+/// `samples` as floats, for a model to read.
+pub fn floats<S: Sample>(samples: &[S]) -> Vec<f32> {
+    samples.iter().map(|&s| s.value()).collect()
+}
+
 /// The sample range of the turn from `start` to `end` seconds in a half of `count` samples.
 pub fn turn_range(start: f64, end: f64, count: usize) -> Range<usize> {
     // `as` saturates a negative or huge value; both ends are clamped to the half.
@@ -28,9 +52,9 @@ pub fn turn_range(start: f64, end: f64, count: usize) -> Range<usize> {
 
 /// The text of `range` in `samples`, read a piece at a time by `read` and joined by spaces;
 /// empty for a stretch under 0.3 s.
-pub fn text<E>(
+pub fn text<S: Sample, E>(
     range: Range<usize>,
-    samples: &[f32],
+    samples: &[S],
     limit: usize,
     mut read: impl FnMut(&[f32]) -> Result<String, E>,
 ) -> Result<String, E> {
@@ -40,7 +64,7 @@ pub fn text<E>(
     }
     let mut texts = Vec::new();
     for piece in pieces(range, samples, limit) {
-        let text = read(&samples[piece])?;
+        let text = read(&floats(&samples[piece]))?;
         let text = text.trim();
         if !text.is_empty() {
             texts.push(text.to_owned());
@@ -50,7 +74,7 @@ pub fn text<E>(
 }
 
 /// The sample ranges one turn is read in, each at most `limit` samples long, clamped to the half.
-pub fn pieces(turn: Range<usize>, samples: &[f32], limit: usize) -> Vec<Range<usize>> {
+pub fn pieces<S: Sample>(turn: Range<usize>, samples: &[S], limit: usize) -> Vec<Range<usize>> {
     let count = samples.len();
     let turn = turn.start.min(count)..turn.end.min(count);
     if turn.is_empty() {
@@ -85,7 +109,7 @@ pub fn widened(core: Range<usize>, count: usize) -> Range<usize> {
 
 /// The point from `from` to `to` whose surrounding window holds the least energy; the latest on
 /// a tie.
-pub fn quietest_point(samples: &[f32], from: usize, to: usize) -> usize {
+pub fn quietest_point<S: Sample>(samples: &[S], from: usize, to: usize) -> usize {
     if to <= from {
         return to;
     }
@@ -95,7 +119,10 @@ pub fn quietest_point(samples: &[f32], from: usize, to: usize) -> usize {
     while point <= to {
         let upper = samples.len().min(point + WINDOW_SAMPLES / 2);
         let lower = point.saturating_sub(WINDOW_SAMPLES / 2).min(upper);
-        let energy: f32 = samples[lower..upper].iter().map(|s| s * s).sum();
+        let energy: f32 = samples[lower..upper]
+            .iter()
+            .map(|s| s.value() * s.value())
+            .sum();
         if energy <= lowest {
             lowest = energy;
             best = point;
@@ -155,6 +182,30 @@ mod tests {
         let samples = vec![0.0; core_limit + 1_000];
         let cut = pieces(0..samples.len(), &samples, limit);
         assert_eq!(cut, vec![0..samples.len()]);
+    }
+
+    /// A half held as 16-bit is cut and read exactly as the same half in floats.
+    #[test]
+    fn sixteen_bit_samples_read_as_their_floats() {
+        let half: Vec<i16> = (0..300_000i64)
+            .map(|i| ((i * 7_919) % 20_000 - 10_000) as i16)
+            .collect();
+        let as_floats = floats(&half);
+        assert_eq!(
+            pieces(0..half.len(), &half, 160_000),
+            pieces(0..half.len(), &as_floats, 160_000)
+        );
+        let mut read = Vec::new();
+        let _ = text(0..half.len(), &half, 160_000, |piece| {
+            read.push(piece.to_vec());
+            Ok::<_, ()>(String::new())
+        });
+        let mut wanted = Vec::new();
+        let _ = text(0..half.len(), &as_floats, 160_000, |piece| {
+            wanted.push(piece.to_vec());
+            Ok::<_, ()>(String::new())
+        });
+        assert_eq!(read, wanted);
     }
 
     #[test]

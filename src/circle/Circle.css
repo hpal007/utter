@@ -1,5 +1,5 @@
-/* The circle: black in light and dark alike, with a light hairline, lit top edge and
-   soft shadow. `circle.ts` moves it and draws its bars. */
+/* The circle: black in light and dark alike, in a grey outline 1 pt thick, lighter at the top,
+   with a dark hairline round it and a soft shadow. `circle.ts` moves it and draws its bars. */
 html,
 body {
   background: transparent;
@@ -14,15 +14,20 @@ body {
 }
 
 .circle {
-  background: #000000;
+  /* The outline is the padding, so what is inside keeps its place. */
+  background:
+    linear-gradient(#000000, #000000) content-box,
+    linear-gradient(#8e8e93, #48484b) padding-box;
   border-radius: 24px;
   box-shadow:
-    0 0 0 0.5px rgb(255 255 255 / 0.28),
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 8px 18px -10px rgb(0 0 0 / 0.55);
+    0 0 0 0.5px rgb(0 0 0 / 0.5),
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 8px 18px -6px rgb(0 0 0 / 0.5);
+  box-sizing: border-box;
   height: 48px;
   left: 0;
   margin: 0 auto;
+  padding: 1px;
   position: absolute;
   right: 0;
   /* Below the screen's edge until `circle.ts` first moves it. */

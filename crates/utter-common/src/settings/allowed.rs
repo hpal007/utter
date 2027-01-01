@@ -151,12 +151,6 @@ const ALLOWED: &[(&str, Allowed)] = &[
     ),
     ("context_awareness", Allowed::switch()),
     ("appearance", Allowed::choices(&["system", "light", "dark"])),
-    (
-        "overlay_place",
-        Allowed::text(
-            "{ x = 500, y = 960 }: where the overlay floats, in thousandths of the screen across and down; set by dragging it; empty for the bottom middle",
-        ),
-    ),
     ("ask_to_record_calls", Allowed::switch()),
     ("check_for_updates", Allowed::switch()),
     ("meeting_model", MODEL),

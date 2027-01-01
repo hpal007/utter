@@ -69,9 +69,7 @@ impl Notes {
             }
         } else {
             std::fs::create_dir_all(&self.dir).map_err(failed)?;
-            let temp = self.dir.join(format!(".{date}.saving"));
-            std::fs::write(&temp, text).map_err(failed)?;
-            std::fs::rename(&temp, &path).map_err(failed)?;
+            crate::meeting::write_whole(&path, text).map_err(failed)?;
         }
         Ok(self.note(date, text.to_owned()))
     }

@@ -1,6 +1,7 @@
 /** The keys sheet F1 opens: every page's keys, then the page shown's. */
 import { el, fill } from "./el";
 import { focusBack } from "./focus";
+import { isLeaving, leave, stay } from "./motion";
 import type { Key, Page } from "./page";
 
 /** The Mac's or the PC's name for the key held with a digit to open a page. */
@@ -54,7 +55,7 @@ export class KeysSheet {
   }
 
   get open(): boolean {
-    return !this.root.hidden;
+    return !this.root.hidden && !isLeaving(this.root);
   }
 
   /** Opens on the keys `every` page has (none in the debug window, a page alone), then `shown`'s:
@@ -67,12 +68,13 @@ export class KeysSheet {
       shown.keys.length > 0 ? list(shown.title, shown.keys) : null,
     );
     this.back = focusBack();
+    stay(this.root);
     this.root.hidden = false;
     this.sheet.focus();
   }
 
   close() {
-    this.root.hidden = true;
+    leave(this.root, () => (this.root.hidden = true));
     this.back();
   }
 }

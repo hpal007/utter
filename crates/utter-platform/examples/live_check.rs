@@ -38,6 +38,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+        let mut audio: Vec<f32> = Vec::new();
         let mut stream = recognizer.start(
             "auto",
             utter_engines::asr::scripts_for("auto"),
@@ -52,6 +53,7 @@ fn main() -> ExitCode {
         loop {
             while let Ok(c) = chunks.try_recv() {
                 recognizer.accept(&mut stream, &c.samples);
+                audio.extend_from_slice(&c.samples);
             }
             if matches!(player.try_wait(), Ok(Some(_))) {
                 break;
@@ -63,9 +65,10 @@ fn main() -> ExitCode {
         let stopping = std::thread::spawn(move || capture.stop());
         while let Ok(c) = chunks.recv() {
             recognizer.accept(&mut stream, &c.samples);
+            audio.extend_from_slice(&c.samples);
         }
         let _ = stopping.join();
-        let text = recognizer.finish(stream, false).text;
+        let text = recognizer.finish(stream, &audio, false).text;
         let name = Path::new(file)
             .file_stem()
             .and_then(|s| s.to_str())

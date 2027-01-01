@@ -35,6 +35,7 @@ import { historyTop } from "./history-top";
 import { holdKeyName } from "./key-label";
 import type { Key, Page } from "./page";
 import { appMark } from "./app-icon";
+import { leave, shownAt } from "./motion";
 
 /** How often the top asks again while the page is shown. */
 const STATS_MS = 15_000;
@@ -98,6 +99,7 @@ export class HistoryPage implements Page {
   private problem: string | null = null;
   private said: string | null = null;
   private saidTimer = 0;
+  private saidAt = 0;
   /** The hold key's name, for the empty list's line. */
   private holdKey: string | null = null;
   /** The row whose Clean Again can be undone while its note shows. */
@@ -338,9 +340,13 @@ export class HistoryPage implements Page {
     const at = Math.max(0, Math.min(this.rows.length - 1, index));
     if (at === this.at) return;
     this.at = at;
+    // What was said of the one before, unless it offers Undo.
+    if (!this.undoable) this.said = null;
     this.drawList();
     this.list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-    void this.showSelected();
+    // In a narrow window the words are under the list: their buttons come up clear of the message
+    // at the window's foot.
+    void this.showSelected().then(() => this.detail.querySelector(".about")?.scrollIntoView({ block: "nearest" }));
   }
 
   /** Asks for the selected dictation whole; `reset` drops what was shown of another first. */
@@ -424,10 +430,8 @@ export class HistoryPage implements Page {
     this.drawDetail();
     const answer = await ask({ cmd: "history.clean_again", args: { id: row.id } });
     this.cleaning.delete(row.id);
-    if (this.selected()?.id === row.id) {
-      if (answer.ok) this.say("Cleaned again.", row.id);
-      else this.say(answer.error);
-    }
+    if (!answer.ok) this.say(answer.error);
+    else if (this.selected()?.id === row.id) this.say("Cleaned again.", row.id);
     await this.relist();
     if (this.selected()?.id === row.id) void this.showSelected(false);
   }
@@ -446,12 +450,14 @@ export class HistoryPage implements Page {
   /** Shows `words` in the note for a while; with `undo`, an Undo for that row's Clean Again. */
   private say(words: string, undo: string | null = null) {
     this.said = words;
+    this.saidAt = performance.now();
     this.undoable = undo;
     window.clearTimeout(this.saidTimer);
     this.saidTimer = window.setTimeout(() => {
       this.said = null;
       this.undoable = null;
-      this.drawDetail();
+      const line = this.detail.querySelector<HTMLElement>(".said-line");
+      if (line) leave(line, () => line.remove());
     }, undo ? UNDO_MS : SAID_MS);
     this.drawDetail();
   }
@@ -530,7 +536,12 @@ export class HistoryPage implements Page {
     return made;
   }
 
+  // Drawn anew: the keys stay on the control they were on.
   private drawDetail() {
+    keepFocus(() => this.fillDetail());
+  }
+
+  private fillDetail() {
     const row = this.selected();
     if (!row) {
       fill(this.detail, el("p", { class: "empty dim" }, this.listed || this.problem ? "" : "…"));
@@ -568,7 +579,7 @@ export class HistoryPage implements Page {
         ),
       ),
       // At the window's foot, as on Meetings, so the buttons never move under the pointer.
-      this.said ? el("p", { class: "said-line", role: "status" }, this.said, ...(this.undoable === row.id ? [" ", this.undoButton()] : [])) : null,
+      this.said ? shownAt(el("p", { class: "said-line", role: "status" }, this.said, ...(this.undoable === row.id ? [" ", this.undoButton()] : [])), this.saidAt) : null,
       el("p", { class: `words-shown typed${entry.text.length > LONG ? " long" : ""}` }, ...this.typed(entry)),
       // What went wrong or was corrected by hand is never folded away.
       entry.text && entry.failure ? el("p", { class: "said-note problem" }, entry.failure) : null,
@@ -580,7 +591,7 @@ export class HistoryPage implements Page {
   /** An outlined button with its icon before its words; its key works but is not shown. Its
    * tooltip is `does` where the words alone do not say it. */
   private button(mark: SVGSVGElement, label: string, key: string, act: () => void, disabled = false, why = "", does = ""): HTMLButtonElement {
-    const made = el("button", { type: "button", class: "head-button", "aria-keyshortcuts": key }, mark, label);
+    const made = el("button", { type: "button", class: "btn", "aria-keyshortcuts": key }, mark, label);
     made.disabled = disabled;
     // The reason it can't be pressed, else what it does and its key.
     if (why) setTip(made, why);
@@ -606,7 +617,7 @@ export class HistoryPage implements Page {
     );
     line.addEventListener("click", () => {
       this.unfolded = !this.unfolded;
-      keepFocus(() => this.drawDetail());
+      this.drawDetail();
     });
     if (!this.unfolded) return [line];
     const how = made(entry);

@@ -81,9 +81,6 @@ pub struct Settings {
     pub context_awareness: bool,
     /// Light or dark appearance of the overlay and windows.
     pub appearance: Appearance,
-    /// Where a meeting's circle floats on its screen, where it was last dropped; `None` for the bottom
-    /// middle.
-    pub overlay_place: Option<OverlayPlace>,
     /// Whether a detected call is offered for recording in the banner (on by default).
     pub ask_to_record_calls: bool,
     /// Whether GitHub is asked once a day if a new version is out (on by default).
@@ -143,26 +140,6 @@ pub enum MeetingSummarySource {
     /// reached.
     #[serde(rename = "claude-plan")]
     ClaudePlan,
-}
-
-/// Where the overlay floats on its screen, in thousandths of the screen's usable area: `x` the
-/// overlay's middle across, `y` down to its edge nearest the screen's edge (its bottom edge in the
-/// lower half, its top edge in the upper half). Kept as a share of the screen, so it lands in the same place on a screen of another size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct OverlayPlace {
-    pub x: u16,
-    pub y: u16,
-}
-
-impl OverlayPlace {
-    /// The most either takes: the whole width or height.
-    pub const WHOLE: u16 = 1000;
-
-    /// Whether the overlay sits in the upper half and so grows down from its top edge.
-    pub fn in_upper_half(self) -> bool {
-        self.y < Self::WHOLE / 2
-    }
 }
 
 /// The script Hindi words are written in after cleanup.
@@ -351,7 +328,6 @@ impl Default for Settings {
             delete_dictation_audio_after: AudioRetention::Never,
             context_awareness: true,
             appearance: Appearance::default(),
-            overlay_place: None,
             ask_to_record_calls: true,
             check_for_updates: true,
             meeting_model: None,

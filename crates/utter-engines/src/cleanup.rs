@@ -268,6 +268,20 @@ pub fn warm(client: &reqwest::blocking::Client, base_url: &str) -> Result<(), Cl
         .map_err(send_error)
 }
 
+/// Whether the provider at the normalized `base_url` takes `api_key`: asked where it checks keys
+/// ([`providers::key_check`]), else by listing its models.
+pub fn check_key(
+    client: &reqwest::blocking::Client,
+    base_url: &str,
+    api_key: &str,
+) -> Result<(), CloudError> {
+    let Some(url) = providers::key_check(base_url) else {
+        return list_models(client, &format!("{base_url}/models"), api_key).map(|_| ());
+    };
+    let request = with_key(client.get(&url), &url, api_key).timeout(MODELS_TIMEOUT);
+    successful(request.send().map_err(send_error)?, api_key).map(|_| ())
+}
+
 /// The model ids `url` (a provider's `/models`) lists for `api_key`, sorted; this also checks
 /// the key.
 pub fn list_models(

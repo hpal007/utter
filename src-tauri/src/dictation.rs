@@ -12,10 +12,11 @@ use crate::learning::{Learning, Pasted};
 use crate::live_words::LiveWords;
 use crate::notices;
 use crate::overlay;
+use crate::read_ahead::ReadAhead;
 use crate::session::{ActiveRecording, DictationAction, SessionInputs, ShortcutSession};
 use crate::settings::{Settings, SettingsExt, SettingsStore};
-use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -80,6 +81,10 @@ const LEVEL_INTERVAL: Duration = Duration::from_millis(33);
 const CONTEXT_WAIT: Duration = Duration::from_secs(1);
 /// Samples fed to the model at a time when Retry transcribes a kept recording: 100 ms.
 const RETRY_CHUNK: usize = 1_600;
+/// A key held at least this long was held to speak, not brushed.
+const SPOKEN_HOLD: Duration = Duration::from_millis(500);
+/// How often a paste looks whether the key held for the next dictation is up.
+const HOLD_KEY_POLL: Duration = Duration::from_millis(20);
 /// How long after the paste the field is read back to check the words landed. A later second
 /// read belongs to the correction watch (`learning`).
 const READ_BACK_DELAY: Duration = Duration::from_millis(120);
@@ -111,6 +116,8 @@ pub enum Command {
     RedoTurn(TurnRequest),
     /// A redo's turn ended: wakes the thread to give the next one.
     RedoTurnOver,
+    /// A dictation is written and delivered, or given up ([`Finisher`]).
+    Finished,
 }
 
 /// Which redo to run on a History row.
@@ -173,14 +180,36 @@ impl Drop for Turn {
     }
 }
 
+/// A redo's turn in progress, as whoever waits for its end sees it.
+#[derive(Debug, Clone)]
+struct RunningTurn(Arc<Mutex<Receiver<()>>>);
+
+impl RunningTurn {
+    /// Waits for the turn to end, at most `limit`; whether it did. The receiver is only looked at,
+    /// never held, so the dictation thread and the one writing a dictation may both ask.
+    fn wait(&self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        loop {
+            if lock(&self.0).try_recv() != Err(TryRecvError::Empty) {
+                return true;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(10)));
+        }
+    }
+}
+
 /// The redos' turns, given by the dictation thread one at a time and only between dictations:
 /// the cleanup helper takes one request at a time, and the clipboard is shared. A dictation may
 /// begin during a turn; it waits for the turn's end before its own cleanup and paste.
 #[derive(Debug, Default)]
 struct RedoTurns {
     waiting: VecDeque<TurnRequest>,
-    /// Disconnects when the turn given last ends; `None` before the first.
-    current: Option<Receiver<()>>,
+    /// The turn given last; `None` before the first.
+    current: Option<RunningTurn>,
     /// Clean-ahead threads that may still be cleaning a piece of an earlier dictation.
     pieces: Vec<JoinHandle<()>>,
 }
@@ -188,14 +217,14 @@ struct RedoTurns {
 impl RedoTurns {
     /// Whether no redo has a turn.
     fn is_free(&self) -> bool {
-        self.wait(Duration::ZERO)
+        self.running().is_none()
     }
 
-    /// Waits for the turn in progress to end, at most `limit`; whether it did.
-    fn wait(&self, limit: Duration) -> bool {
+    /// The turn in progress, if any.
+    fn running(&self) -> Option<RunningTurn> {
         self.current
-            .as_ref()
-            .is_none_or(|ended| ended.recv_timeout(limit) != Err(RecvTimeoutError::Timeout))
+            .clone()
+            .filter(|turn| !turn.wait(Duration::ZERO))
     }
 
     /// Keeps a dictation's clean-ahead thread for the next turn to join.
@@ -205,13 +234,13 @@ impl RedoTurns {
     }
 
     /// Gives the next waiting redo its turn, once the one before has ended. Called only while
-    /// no dictation is in progress.
+    /// no dictation is recorded or written.
     fn give_next(&mut self) {
         while self.is_free()
             && let Some(TurnRequest { granted, ended }) = self.waiting.pop_front()
         {
             match granted.send(std::mem::take(&mut self.pieces)) {
-                Ok(()) => self.current = Some(ended),
+                Ok(()) => self.current = Some(RunningTurn(Arc::new(Mutex::new(ended)))),
                 // The redo is gone; the next one joins the pieces.
                 Err(mpsc::SendError(pieces)) => self.pieces = pieces,
             }
@@ -241,6 +270,31 @@ impl Dictation {
         models_dir: PathBuf,
     ) -> Self {
         let (commands, received) = mpsc::channel();
+        let stand_in = Arc::new(Mutex::new(StandInNotice::new()));
+        let newest = Newest::default();
+        let hold_key = Arc::new(AtomicBool::new(false));
+        let (ended, to_finish) = mpsc::channel();
+        let finisher = Finisher {
+            app: app.clone(),
+            settings: Arc::clone(&settings),
+            cleaner: Cleaner {
+                cleanup: cleanup.clone(),
+                dictionary: Arc::clone(&dictionary),
+                learning: Arc::clone(&learning),
+            },
+            history: history.clone(),
+            stand_in: Arc::clone(&stand_in),
+            newest: newest.clone(),
+            hold_key: Arc::clone(&hold_key),
+            number: 0,
+        };
+        let done = commands.clone();
+        let spawned = std::thread::Builder::new()
+            .name("utter-dictation-finish".into())
+            .spawn(move || finisher.run(&to_finish, &done));
+        if let Err(error) = spawned {
+            tracing::error!(%error, "the thread that writes dictations could not start");
+        }
         let worker = Worker {
             app,
             settings,
@@ -252,7 +306,11 @@ impl Dictation {
             models_dir,
             loaded: None,
             shortcuts: ShortcutSession::default(),
-            stand_in: RefCell::new(StandInNotice::new()),
+            stand_in,
+            newest,
+            hold_key,
+            ended,
+            finishing: 0,
             inbox: VecDeque::new(),
             commands: None,
             deferred: Vec::new(),
@@ -324,6 +382,8 @@ struct LoadedModel {
 
 /// A dictation in progress.
 struct Recording {
+    /// Which dictation this is ([`Newest`]).
+    number: u64,
     /// Taken when the microphone is stopped.
     capture: Option<MicCapture>,
     /// Keeps the user's dictation out of a meeting recording while this microphone is open.
@@ -334,13 +394,15 @@ struct Recording {
     stream: asr::Stream,
     /// The words the circle shows while the user speaks, from a model that gives them.
     live: Option<LiveWords>,
+    /// Reads the dictation while it is spoken, for a model that reads whole.
+    reading: Option<ReadAhead>,
     started: Instant,
     /// Seconds of audio fed to the recognizer.
     audio_seconds: f64,
     /// Each chunk's RMS, for deciding whether it was speech.
     levels: void_dictation::Levels,
-    /// Keeps the overlay's level and clock moving on its own thread.
-    meter: Meter,
+    /// Keeps the overlay's level and clock moving on its own thread, until the microphone stops.
+    meter: Option<Meter>,
     /// Time spent in the recognizer.
     decode_time: Duration,
     /// The microphone's name.
@@ -474,6 +536,54 @@ impl Recording {
     }
 }
 
+/// Which dictation is the newest, counted from 1. One may still be written while the next records,
+/// and the circle is then the next one's.
+#[derive(Debug, Clone, Default)]
+struct Newest(Arc<Mutex<u64>>);
+
+impl Newest {
+    /// A dictation begins; its number.
+    fn begin(&self) -> u64 {
+        let mut newest = lock(&self.0);
+        *newest += 1;
+        *newest
+    }
+
+    /// Does `act` if dictation `number` is the newest; none begins meanwhile.
+    fn if_newest(&self, number: u64, act: impl FnOnce()) {
+        let newest = lock(&self.0);
+        if *newest == number {
+            act();
+        }
+    }
+}
+
+/// A dictation whose microphone has stopped, to be read, cleaned and delivered.
+struct Ended {
+    recording: Recording,
+    /// The model it was recorded for.
+    loaded: LoadedModel,
+    /// The redo that had its turn then, if any; no other begins before this is delivered.
+    redo: Option<RunningTurn>,
+    /// How long the microphone took to stop.
+    stopping: Duration,
+}
+
+/// Reads, cleans and delivers each dictation once its microphone has stopped, one after another and
+/// on its own thread, so the next can be spoken meanwhile.
+struct Finisher {
+    app: AppHandle,
+    settings: Arc<SettingsStore>,
+    cleaner: Cleaner,
+    history: Option<Arc<History>>,
+    stand_in: Arc<Mutex<StandInNotice>>,
+    newest: Newest,
+    /// Whether the key is held for a dictation being recorded.
+    hold_key: Arc<AtomicBool>,
+    /// The dictation being finished.
+    number: u64,
+}
+
 /// The dictation thread's state.
 struct Worker {
     app: AppHandle,
@@ -488,7 +598,14 @@ struct Worker {
     /// Decides what each shortcut event does.
     shortcuts: ShortcutSession,
     /// Whether the user has been told that the built-in microphone stands in for the chosen one.
-    stand_in: RefCell<StandInNotice>,
+    stand_in: Arc<Mutex<StandInNotice>>,
+    newest: Newest,
+    /// Whether the key is held for the dictation being recorded, for the [`Finisher`].
+    hold_key: Arc<AtomicBool>,
+    /// Where dictations go once their microphone has stopped.
+    ended: Sender<Ended>,
+    /// How many of them are not delivered yet.
+    finishing: usize,
     /// Commands taken from the channel early (to look for a release), handled before it.
     inbox: VecDeque<Command>,
     /// The command channel, once the thread runs.
@@ -831,6 +948,8 @@ struct Transcribed {
     duration_ms: Option<i64>,
     /// Cursor Context's two-sentence summary of the screen; empty when none came in time.
     context_summary: String,
+    /// The speech model's id.
+    model: String,
     /// Why the microphone stopped before the key was let go, when it did.
     mic_failure: Option<String>,
     /// Why the speech model failed on some of the audio, when it did: words are missing.
@@ -895,6 +1014,8 @@ struct Finished<'a> {
     duration_ms: Option<i64>,
     /// Cursor Context's summary sent with it; empty when none was.
     context_summary: &'a str,
+    /// The speech model's id.
+    model: &'a str,
     /// Why the microphone stopped before the key was let go, when it did.
     mic_failure: Option<&'a str>,
     /// Why the speech model failed on the audio or some of it, when it did.
@@ -954,13 +1075,14 @@ impl Worker {
                     .is_some_and(|(at, _)| active.tail_done || at.elapsed() >= cap);
                 if ended {
                     if let Some(done) = recording.take() {
-                        self.finish(done);
+                        self.hear_out(done);
                     }
                     self.run_queued_work(&mut recording);
                     self.update_escape(recording.as_ref());
                     continue;
                 }
             }
+            self.note_hold_key(recording.as_ref());
             let wait = if recording.is_some() {
                 Some(Duration::from_millis(15))
             } else {
@@ -1006,6 +1128,12 @@ impl Worker {
                 // Given, as the next one is, once no recording is left (`run_queued_work`).
                 Ok(Command::RedoTurn(request)) => self.turns.waiting.push_back(request),
                 Ok(Command::RedoTurnOver) | Err(RecvTimeoutError::Timeout) => {}
+                Ok(Command::Finished) => {
+                    self.finishing = self.finishing.saturating_sub(1);
+                    if recording.is_none() && self.finishing == 0 {
+                        self.learning.set_busy(false);
+                    }
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             // A key or Escape may have discarded the recording: run what waited for it.
@@ -1014,9 +1142,16 @@ impl Worker {
         }
     }
 
+    /// Notes whether the key is held for `recording`: nothing is pasted meanwhile.
+    fn note_hold_key(&self, recording: Option<&Recording>) {
+        let held =
+            recording.and_then(Recording::running) == Some(ActiveRecording { mode: Mode::Hold });
+        self.hold_key.store(held, Ordering::SeqCst);
+    }
+
     /// Once no recording is left, however it ended: runs the start pressed while it finished,
-    /// then the commands that waited for it, then a waiting redo's turn (which all keep waiting
-    /// if that start began a new recording).
+    /// then the commands that waited for it, then a waiting redo's turn once every dictation is
+    /// delivered (which all keep waiting if that start began a new recording).
     fn run_queued_work(&mut self, recording: &mut Option<Recording>) {
         if recording.is_some() {
             return;
@@ -1029,7 +1164,9 @@ impl Worker {
             for command in std::mem::take(&mut self.deferred) {
                 self.handle_idle(command);
             }
-            self.turns.give_next();
+            if self.finishing == 0 {
+                self.turns.give_next();
+            }
         }
     }
 
@@ -1082,7 +1219,9 @@ impl Worker {
                 if recording.is_some() {
                     return;
                 }
-                if mode == Mode::Hold && self.release_already_queued() {
+                if mode == Mode::Hold
+                    && let Some(released) = self.release_already_queued()
+                {
                     // Pressed and released while the last dictation was finishing or a model
                     // was loading.
                     tracing::info!("released before start");
@@ -1095,9 +1234,18 @@ impl Worker {
                             "The speech model was loading",
                             "It is ready now: hold the key again.",
                         );
+                    } else if self
+                        .key_at
+                        .is_some_and(|at| released.saturating_duration_since(at) >= SPOKEN_HOLD)
+                    {
+                        self.news(
+                            "That dictation was not recorded",
+                            "The one before it had not ended yet. Hold the key again.",
+                        );
                     }
                     return;
                 }
+                self.hold_key.store(mode == Mode::Hold, Ordering::SeqCst);
                 *recording = self.begin(mode, locked);
                 if recording.is_none() {
                     self.shortcuts.stopped();
@@ -1117,7 +1265,9 @@ impl Worker {
                 if let Some(active) = recording.as_mut() {
                     active.mode = Mode::Toggle;
                     active.locked |= locked;
-                    active.meter.hands_free();
+                    if let Some(meter) = &active.meter {
+                        meter.hands_free();
+                    }
                 }
             }
             DictationAction::Release(code) => hotkey::release_modifier(code),
@@ -1125,16 +1275,14 @@ impl Worker {
     }
 
     /// Whether the hold's release is already waiting to be read.
-    fn release_already_queued(&mut self) -> bool {
+    fn release_already_queued(&mut self) -> Option<Instant> {
         self.take_sent_commands();
-        self.inbox.iter().any(|c| {
-            matches!(
-                c,
-                Command::Key {
-                    event: ShortcutEvent::HoldDeactivated,
-                    ..
-                }
-            )
+        self.inbox.iter().find_map(|c| match c {
+            Command::Key {
+                event: ShortcutEvent::HoldDeactivated,
+                at,
+            } => Some(*at),
+            _ => None,
         })
     }
 
@@ -1146,6 +1294,12 @@ impl Worker {
             let at = at.unwrap_or_else(Instant::now).min(Instant::now());
             active.released = Some((at, ReleaseTail::default()));
             active.key_up_target = Some(context::start_target());
+            if let Some(live) = &active.live {
+                live.stop();
+            }
+            if let Some(reading) = &mut active.reading {
+                reading.release();
+            }
         }
         self.shortcuts.stopped();
     }
@@ -1162,7 +1316,7 @@ impl Worker {
         self.get_audio_ready();
         recording.meeting.end();
         overlay::dictation_over(&self.app);
-        self.learning.set_busy(false);
+        self.learning.set_busy(self.finishing > 0);
         self.shortcuts.stopped();
     }
 
@@ -1171,6 +1325,7 @@ impl Worker {
     /// after the key is lost, and the circle shows the voice from the start.
     fn begin(&mut self, mode: Mode, locked: bool) -> Option<Recording> {
         let settings = self.settings.get();
+        let number = self.newest.begin();
         let app = utter_platform::context::front_app();
         // A cleanup helper that is not running loads while the user speaks; a running one is
         // warmed.
@@ -1274,7 +1429,7 @@ impl Worker {
         let stood_in_for = match settings.microphone() {
             Microphone::Device(chosen) if capture.stands_in() => Some(chosen.to_owned()),
             _ => {
-                self.stand_in.borrow_mut().opened();
+                lock(&self.stand_in).opened();
                 None
             }
         };
@@ -1321,12 +1476,18 @@ impl Worker {
             .recognizer
             .hotwords(&self.dictionary.hotword_terms(), asr::Reading::Dictation);
         Some(Recording {
+            number,
             capture,
             meeting: crate::meeting::Dictating::start(&self.app),
             chunks,
             stream: loaded
                 .recognizer
                 .start(&language, asr::scripts_for(&language), &hotwords),
+            reading: ReadAhead::start(
+                Arc::clone(&loaded.recognizer),
+                language.clone(),
+                hotwords.clone(),
+            ),
             live: LiveWords::start(
                 self.app.clone(),
                 Arc::clone(&loaded.recognizer),
@@ -1336,7 +1497,7 @@ impl Worker {
             started,
             audio_seconds: 0.0,
             levels: void_dictation::Levels::default(),
-            meter,
+            meter: Some(meter),
             decode_time: Duration::ZERO,
             device,
             samples: Vec::new(),
@@ -1406,7 +1567,8 @@ impl Worker {
             | Command::Finish
             | Command::Throw
             | Command::RedoTurn(_)
-            | Command::RedoTurnOver => {}
+            | Command::RedoTurnOver
+            | Command::Finished => {}
         }
     }
 
@@ -1626,7 +1788,12 @@ impl Worker {
             }
         };
         if decoded {
-            self.heard_more(&loaded.recognizer, recording);
+            let partial = loaded.recognizer.partial(&recording.stream);
+            self.heard_more(recording, &partial);
+        }
+        let read = recording.reading.as_mut().and_then(ReadAhead::newest);
+        if let Some(text) = read.map(str::to_owned) {
+            self.heard_more(recording, &text);
         }
         closed
     }
@@ -1647,14 +1814,10 @@ impl Worker {
         recording.tail_done = true;
     }
 
-    /// Called when the model decoded more: if the words so far changed, the pieces they complete
-    /// are sent to clean-ahead.
-    fn heard_more(&self, recognizer: &asr::Recognizer, recording: &mut Recording) {
-        if recording.ahead.is_none() {
-            return;
-        }
-        let partial = recognizer.partial(&recording.stream);
-        if !recording.heard.update(&partial) {
+    /// Called when the model read more, with all the words so far: if they changed, the pieces they
+    /// complete are sent to clean-ahead.
+    fn heard_more(&self, recording: &mut Recording, partial: &str) {
+        if recording.ahead.is_none() || !recording.heard.update(partial) {
             return;
         }
         recording.partials += 1;
@@ -1667,33 +1830,31 @@ impl Worker {
             recording.ahead = None;
         }
         // Offer words only once the context read is known, so a password field's are never sent,
-        // and once no redo has the helper; the words it held back are offered with later ones.
-        if recording.ahead.is_some() && recording.context_known() && self.turns.is_free() {
-            let words = dictation_pieces::words(recording.heard.text());
+        // and once neither a redo nor the dictation before has the helper; the words held back are
+        // offered with later ones.
+        if recording.ahead.is_some()
+            && recording.context_known()
+            && self.turns.is_free()
+            && self.finishing == 0
+        {
+            // Written as they will be at the end, or the piece would not be found there.
+            let words = dictation_pieces::words(&written_forms::written(recording.heard.text()));
             if let Some(ahead) = recording.ahead.as_mut() {
                 ahead.offer(&words);
             }
         }
     }
 
-    /// Stops the microphone, finishes the text and delivers it, then lets the correction watch
-    /// read fields again.
-    fn finish(&self, recording: Recording) {
-        self.finish_recording(recording);
-        self.learning.set_busy(false);
-    }
-
-    /// Drains the microphone, finishes transcription, decides whether it was speech, and hands
-    /// speech on to [`Self::dictate`].
-    fn finish_recording(&self, mut recording: Recording) {
-        let released = recording.released.map_or_else(Instant::now, |(at, _)| at);
+    /// Stops the microphone, hears what it still had, and hands the dictation to the [`Finisher`].
+    fn hear_out(&mut self, mut recording: Recording) {
         let stopped = Instant::now();
-        let held = released.duration_since(recording.started).as_secs_f64();
+        recording.meter = None;
         overlay::writing(&self.app);
-        // The words shown are not what is typed: the whole read below is.
+        // The words shown are not what is typed.
         recording.live = None;
-        let Some(loaded) = self.loaded.as_ref() else {
+        let Some(loaded) = self.loaded.clone() else {
             overlay::dictation_over(&self.app);
+            self.learning.set_busy(self.finishing > 0);
             return;
         };
         // `stop` blocks while the channel is full, so it runs on its own thread while this one
@@ -1716,13 +1877,79 @@ impl Worker {
         if recording.settings.dictation_sounds {
             self.sounds.play(Sound::Stop);
         }
+        let ended = Ended {
+            recording,
+            loaded,
+            redo: self.turns.running(),
+            stopping: stopped.elapsed(),
+        };
+        if self.ended.send(ended).is_ok() {
+            self.finishing += 1;
+        } else {
+            tracing::error!("the thread that writes dictations has stopped");
+            self.learning.set_busy(false);
+            self.problem("The dictation was lost", "Quit Utter and open it again.");
+        }
+    }
+
+    /// Says in the banner that something went wrong.
+    fn problem(&self, headline: &str, detail: &str) {
+        show_notice(&self.app, headline, detail, None);
+    }
+
+    /// Says in the banner what went wrong; a click on it opens `page`, where it is fixed.
+    fn problem_fixed_in(&self, headline: &str, detail: &str, page: &str) {
+        show_notice(&self.app, headline, detail, Some(page));
+    }
+
+    /// Says in the banner something to know that needs nothing.
+    fn news(&self, headline: &str, detail: &str) {
+        show_notice(&self.app, headline, detail, None);
+    }
+}
+
+impl Finisher {
+    /// Finishes each dictation in the order they were spoken. One that panics is logged, and the
+    /// next goes on.
+    fn run(mut self, ended: &Receiver<Ended>, done: &Sender<Command>) {
+        for dictation in ended {
+            self.number = dictation.recording.number;
+            let finished = catch_unwind(AssertUnwindSafe(|| self.finish(dictation)));
+            if finished.is_err() {
+                tracing::error!("a dictation was lost: writing it stopped unexpectedly");
+                self.problem("The dictation was lost", "Say it again.");
+            }
+            if done.send(Command::Finished).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// Finishes transcription, decides whether it was speech, and hands speech on to
+    /// [`Self::dictate`].
+    fn finish(&self, ended: Ended) {
+        let Ended {
+            mut recording,
+            loaded,
+            redo,
+            stopping,
+        } = ended;
+        let released = recording.released.map_or_else(Instant::now, |(at, _)| at);
+        let held = released.duration_since(recording.started).as_secs_f64();
         // Read after the last chunks, which the tail also heard.
         let tail = recording.released.map(|(_, tail)| tail).unwrap_or_default();
         let ended_on_speech = recording.released.is_some() && tail.ended_on_speech();
         let decode_started = Instant::now();
-        let heard = loaded.recognizer.finish(recording.stream, ended_on_speech);
+        let read_ahead = recording.reading.take().and_then(ReadAhead::finish);
+        let was_read_ahead = read_ahead.is_some();
+        let heard = match read_ahead {
+            Some(text) => asr::Heard { text, failed: None },
+            None => loaded
+                .recognizer
+                .finish(recording.stream, &recording.samples, ended_on_speech),
+        };
         let (raw, read_failure) = (heard.text, heard.failed);
-        let transcription = stopped.elapsed();
+        let transcription = stopping + decode_started.elapsed();
         let decode_time = recording.decode_time + decode_started.elapsed();
 
         let verdict = void_dictation::verdict(held, &recording.levels, &raw);
@@ -1733,6 +1960,8 @@ impl Worker {
             held_s = held,
             tail_s = tail.seconds(),
             ended_on_speech,
+            was_read_ahead,
+            read_ms = decode_started.elapsed().as_millis() as u64,
             audio_s = recording.audio_seconds,
             real_time_factor,
             chars = raw.chars().count(),
@@ -1775,7 +2004,7 @@ impl Worker {
                     } else {
                         // Nothing to tell: the dictation is over, so no "taking longer" comes for
                         // words that never will.
-                        overlay::dictation_over(&self.app);
+                        self.over();
                     }
                 }
             }
@@ -1810,6 +2039,7 @@ impl Worker {
                     context_ms: context.read_ms,
                     duration_ms: Some((recording.audio_seconds * 1000.0).round() as i64),
                     context_summary: &context_summary,
+                    model: &loaded.id,
                     mic_failure: mic_failure.as_deref(),
                     read_failure: Some(why),
                 },
@@ -1826,6 +2056,7 @@ impl Worker {
             context_ms: context.read_ms,
             duration_ms: Some((recording.audio_seconds * 1000.0).round() as i64),
             context_summary,
+            model: loaded.id,
             mic_failure,
             read_failure,
             stood_in: recording
@@ -1841,6 +2072,7 @@ impl Worker {
             key_up_target,
             &recording.samples,
             ahead,
+            redo.as_ref(),
         );
     }
 
@@ -1858,8 +2090,7 @@ impl Worker {
             return;
         }
         self.remember(settings, samples, finished);
-        show_notice(
-            &self.app,
+        self.notice(
             "The speech model failed",
             "Your recording is kept. Click to retry it.",
             Some(HISTORY_PAGE),
@@ -1877,6 +2108,7 @@ impl Worker {
         key_up_target: Option<Target>,
         samples: &[f32],
         ahead: Option<CleanAhead>,
+        redo: Option<&RunningTurn>,
     ) {
         let parsed =
             transcript_commands::parse(&transcribed.raw, settings.press_enter_command, None);
@@ -1888,10 +2120,10 @@ impl Worker {
         // may take.
         let waiting = Instant::now();
         let limit = cleanup_timeout::budget_for(&parsed.transcript);
-        let free = self.turns.is_free();
-        let held_up =
-            (!free && !self.turns.wait(Duration::from_secs_f64(limit))).then(|| waiting.elapsed());
-        if !free {
+        let held_up = redo
+            .is_some_and(|redo| !redo.wait(Duration::from_secs_f64(limit)))
+            .then(|| waiting.elapsed());
+        if redo.is_some() {
             tracing::info!(
                 ms = waiting.elapsed().as_millis() as u64,
                 ended = held_up.is_none(),
@@ -1910,7 +2142,7 @@ impl Worker {
                 ..Processed::default()
             }
         } else {
-            self.cleaner().process(
+            self.cleaner.process(
                 settings,
                 &parsed.transcript,
                 transcribed.app.as_ref().and_then(|a| a.id.as_deref()),
@@ -1954,15 +2186,14 @@ impl Worker {
                 "The app did not say whether this is a password field.",
             );
         } else if !own_notice && transcribed.read_failure.is_some() {
-            show_notice(
-                &self.app,
+            self.notice(
                 "Some words are missing",
                 "The speech model failed on part of it. Click to retry it.",
                 Some(HISTORY_PAGE),
             );
         } else if !own_notice
             && let Some((used, chosen)) = &transcribed.stood_in
-            && self.stand_in.borrow_mut().claim(chosen)
+            && lock(&self.stand_in).claim(chosen)
         {
             tracing::info!(chosen, used, "said that the built-in microphone stands in");
             let chosen = match audio::last_name(chosen) {
@@ -2028,13 +2259,14 @@ impl Worker {
                 context_ms: transcribed.context_ms,
                 duration_ms: transcribed.duration_ms,
                 context_summary: &transcribed.context_summary,
+                model: &transcribed.model,
                 mic_failure: transcribed.mic_failure.as_deref(),
                 read_failure: transcribed.read_failure.as_deref(),
             },
         );
         let app = app.and_then(|a| a.id.clone());
         if let Some(written) = written {
-            self.learning.after_paste(Pasted {
+            self.cleaner.learning.after_paste(Pasted {
                 id: transcribed.id.clone(),
                 written,
                 target: pasted_into,
@@ -2048,7 +2280,8 @@ impl Worker {
     /// Delivers `text` as the delivery plan says. When the key-up field is still in front: joined
     /// to the text around the cursor, pasted, read back after [`READ_BACK_DELAY`], then Return
     /// if the dictation ended in "press enter". Otherwise offered on the clipboard with a notice.
-    /// Logs the time from key up.
+    /// Logs the time from key up. While the key is held for the next dictation it waits, since the
+    /// paste's own keys would reach the app, and the shortcut, together with the one held.
     #[allow(clippy::too_many_arguments)]
     fn deliver(
         &self,
@@ -2060,7 +2293,13 @@ impl Worker {
         context: &ContextRead,
         id: &str,
     ) -> Delivered {
-        overlay::dictation_over(&self.app);
+        self.over();
+        if self.hold_key.load(Ordering::SeqCst) {
+            tracing::info!("the paste waits for the key of the next dictation");
+            while self.hold_key.load(Ordering::SeqCst) {
+                std::thread::sleep(HOLD_KEY_POLL);
+            }
+        }
         // Utter's own window with the keyboard: no paste reaches it (the target check skips
         // Utter), so its page takes the words and puts them at its cursor. With no text field
         // there they are offered, as in any other app.
@@ -2296,10 +2535,7 @@ impl Worker {
             delivered_text: finished.delivered.text.clone(),
             failure_reason: failure,
             transcription_ms: Some(millis(finished.transcription)),
-            transcription_engine: self
-                .loaded
-                .as_ref()
-                .map(|loaded| engine_label::local_model(&loaded.id)),
+            transcription_engine: Some(engine_label::local_model(finished.model)),
             cleanup_ms: finished.cleanup.as_ref().map(|(ms, _)| *ms as i64),
             cleanup_engine: Some(
                 finished
@@ -2328,24 +2564,39 @@ impl Worker {
             tracing::warn!(%error, "dictation not recorded in History");
             return;
         }
-        if let Err(error) = history.sweep(settings.history_retention.into(), history::now_ms()) {
+        if let Some(retention) = self.settings.retention_to_apply()
+            && let Err(error) = history.sweep(retention.into(), history::now_ms())
+        {
             tracing::warn!(%error, "History sweep failed");
         }
     }
 
+    /// Nothing more shows for this dictation; the circle may already be the next one's.
+    fn over(&self) {
+        self.newest
+            .if_newest(self.number, || overlay::dictation_over(&self.app));
+    }
+
+    /// Ends what this dictation shows and says something in the banner; with `opens`, a click on it
+    /// opens that page of the window.
+    fn notice(&self, headline: &str, detail: &str, opens: Option<&str>) {
+        self.over();
+        say(&self.app, headline, detail, opens);
+    }
+
     /// Says in the banner that something went wrong.
     fn problem(&self, headline: &str, detail: &str) {
-        show_notice(&self.app, headline, detail, None);
+        self.notice(headline, detail, None);
     }
 
     /// Says in the banner what went wrong; a click on it opens `page`, where it is fixed.
     fn problem_fixed_in(&self, headline: &str, detail: &str, page: &str) {
-        show_notice(&self.app, headline, detail, Some(page));
+        self.notice(headline, detail, Some(page));
     }
 
     /// Says in the banner something to know that needs nothing.
     fn news(&self, headline: &str, detail: &str) {
-        show_notice(&self.app, headline, detail, None);
+        self.notice(headline, detail, None);
     }
 }
 
@@ -2368,7 +2619,7 @@ fn transcribe_again(
     for chunk in samples.chunks(RETRY_CHUNK) {
         recognizer.accept(&mut stream, chunk);
     }
-    let heard = recognizer.finish(stream, false);
+    let heard = recognizer.finish(stream, &samples, false);
     // A read that failed on part of it would replace the words kept with fewer.
     if let Some(why) = heard.failed {
         return Err(format!("The speech model failed: {why}"));
@@ -2472,6 +2723,11 @@ fn capitalized(text: &str) -> String {
 /// opens that page of the window.
 fn show_notice(app: &AppHandle, headline: &str, detail: &str, opens: Option<&str>) {
     overlay::dictation_over(app);
+    say(app, headline, detail, opens);
+}
+
+/// Says something in the banner; with `opens`, a click on it opens that page of the window.
+fn say(app: &AppHandle, headline: &str, detail: &str, opens: Option<&str>) {
     banner::show(
         app,
         banner::Words {
@@ -2516,6 +2772,9 @@ fn feed(recognizer: &asr::Recognizer, recording: &mut Recording, chunk: &AudioCh
     recording.decode_time += started.elapsed();
     if let Some(live) = &recording.live {
         live.hear(&chunk.samples);
+    }
+    if let Some(reading) = &mut recording.reading {
+        reading.hear(&chunk.samples, chunk.level);
     }
     recording.audio_seconds += chunk.samples.len() as f64 / f64::from(audio::SAMPLE_RATE);
     recording.samples.extend_from_slice(&chunk.samples);
@@ -2733,11 +2992,25 @@ mod tests {
         begun.recv().unwrap();
         // A dictation begun now gives up on its cleanup rather than run beside the redo.
         assert!(!turns.is_free());
-        assert!(!turns.wait(Duration::from_millis(20)));
+        let running = turns.running().unwrap();
+        assert!(!running.wait(Duration::from_millis(20)));
         end.send(()).unwrap();
-        assert!(turns.wait(Duration::from_secs(5)));
+        assert!(running.wait(Duration::from_secs(5)));
+        assert!(turns.is_free());
         redo.join().unwrap();
         take(&received, &mut turns);
+    }
+
+    /// A dictation still being written leaves the circle alone once the next has begun.
+    #[test]
+    fn only_the_newest_dictation_ends_the_circle() {
+        let newest = Newest::default();
+        let (first, mut ended) = (newest.begin(), Vec::new());
+        newest.if_newest(first, || ended.push(first));
+        let second = newest.begin();
+        newest.if_newest(first, || ended.push(first));
+        newest.if_newest(second, || ended.push(second));
+        assert_eq!(ended, [first, second]);
     }
 
     /// Redos have their turns one at a time, in the order they asked; one that is gone is

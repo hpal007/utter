@@ -2,10 +2,12 @@
 //! data folder. Rows are kept as long as the retention setting says, searched across scripts and
 //! spellings, and exported in the training dataset format.
 
+use crate::commands::InsightsInfo;
 use crate::dataset;
 use rusqlite::{Connection, OptionalExtension, named_params};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 use utter_core::export::dataset_record::{self, Recording};
@@ -122,6 +124,10 @@ pub struct History {
     damaged_ms: Option<i64>,
     /// Every row, newest first, with its search text; `None` after a change.
     rows: Mutex<Option<Vec<Row>>>,
+    /// Counts the changes, so figures worked out from every row are known to be still right.
+    changes: AtomicU64,
+    /// The figures last worked out, after how many changes and on which day.
+    figures: Mutex<Option<(u64, i64, InsightsInfo)>>,
     index: Mutex<SpellingIndex>,
     /// The row the last Clean Again changed, as it was before, for its Undo. Kept in memory only.
     before_clean_again: Mutex<Option<(String, BeforeCleanAgain)>>,
@@ -188,6 +194,8 @@ impl History {
             audio_dir,
             damaged_ms: last_damaged_ms(data_dir)?,
             rows: Mutex::new(None),
+            changes: AtomicU64::new(0),
+            figures: Mutex::new(None),
             index: Mutex::new(SpellingIndex::default()),
             before_clean_again: Mutex::new(None),
         })
@@ -259,7 +267,7 @@ impl History {
             }
             return Err(error.to_string());
         }
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(())
     }
 
@@ -271,7 +279,7 @@ impl History {
                 named_params! { ":outcome": outcome, ":id": id },
             )
             .map_err(|e| e.to_string())?;
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(())
     }
 
@@ -283,7 +291,7 @@ impl History {
                 named_params! { ":vector": vector, ":id": id },
             )
             .map_err(|e| e.to_string())?;
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(())
     }
 
@@ -328,7 +336,7 @@ impl History {
             .map_err(|e| e.to_string())?;
         drop(connection);
         *lock(&self.before_clean_again) = before.map(|before| (id.to_owned(), before));
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(())
     }
 
@@ -357,7 +365,7 @@ impl History {
             )
             .map_err(|e| e.to_string())?;
         *kept = None;
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(())
     }
 
@@ -392,7 +400,7 @@ impl History {
             .map_err(|e| e.to_string())?;
         // What Clean Again replaced was cleaned from the transcript this Retry replaced.
         self.forget_undo(id);
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(())
     }
 
@@ -415,7 +423,7 @@ impl History {
         lock(&self.connection)
             .execute(sql, named_params! { ":value": value, ":id": id })
             .map_err(|e| e.to_string())?;
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(())
     }
 
@@ -434,35 +442,83 @@ impl History {
             .filter(|path| path.is_file()))
     }
 
+    /// A row changed: the rows kept in memory are read again when next asked for. Never called
+    /// with `connection` locked, since `search` locks it while holding `rows`.
+    fn changed(&self) {
+        *lock(&self.rows) = None;
+        self.changes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The figures `work_out` makes from every row, kept until a row changes or `day` does.
+    pub fn figures(
+        &self,
+        day: i64,
+        work_out: impl FnOnce(&[Item]) -> InsightsInfo,
+    ) -> Result<InsightsInfo, String> {
+        // Read before the rows: a change meanwhile has them worked out again next time.
+        let changes = self.changes.load(Ordering::SeqCst);
+        if let Some((after, on, figures)) = lock(&self.figures).as_ref()
+            && (*after, *on) == (changes, day)
+        {
+            return Ok(figures.clone());
+        }
+        let figures = work_out(&self.all()?);
+        *lock(&self.figures) = Some((changes, day, figures.clone()));
+        Ok(figures)
+    }
+
     /// Deletes dictation `id` and its recording; false when there was none.
     pub fn delete(&self, id: &str) -> Result<bool, String> {
         let recording = self.recording(id)?;
-        let removed = lock(&self.connection)
-            .execute(
-                "DELETE FROM dictations WHERE id = :id",
-                named_params! { ":id": id },
-            )
-            .map_err(|e| e.to_string())?;
+        let removed = {
+            let connection = lock(&self.connection);
+            let removed = connection
+                .execute(
+                    "DELETE FROM dictations WHERE id = :id",
+                    named_params! { ":id": id },
+                )
+                .map_err(|e| e.to_string())?;
+            wipe_deleted(&connection);
+            removed
+        };
         if let Some(path) = recording {
             remove_recording(&path);
         }
         self.forget_undo(id);
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(removed > 0)
     }
 
-    /// Deletes every dictation and recording; returns how many dictations went.
+    /// Deletes every dictation and recording, those of a damaged store moved aside too; returns
+    /// how many dictations went.
     pub fn clear(&self) -> Result<usize, String> {
-        let removed = lock(&self.connection)
-            .execute("DELETE FROM dictations", [])
-            .map_err(|e| e.to_string())?;
+        let removed = {
+            let connection = lock(&self.connection);
+            let removed = connection
+                .execute("DELETE FROM dictations", [])
+                .map_err(|e| e.to_string())?;
+            wipe_deleted(&connection);
+            removed
+        };
+        if let Some(Ok(entries)) = self.audio_dir.parent().map(std::fs::read_dir) {
+            for entry in entries.filter_map(Result::ok) {
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(ASIDE_PREFIX)
+                    && let Err(error) = std::fs::remove_file(entry.path())
+                {
+                    tracing::warn!(%error, "a damaged History set aside was not deleted");
+                }
+            }
+        }
         if let Ok(entries) = std::fs::read_dir(&self.audio_dir) {
             for entry in entries.filter_map(Result::ok) {
                 remove_recording(&entry.path());
             }
         }
         *lock(&self.before_clean_again) = None;
-        *lock(&self.rows) = None;
+        self.changed();
         Ok(removed)
     }
 
@@ -502,26 +558,32 @@ impl History {
     pub fn sweep(&self, retention: Retention, now_ms: i64) -> Result<usize, String> {
         let mut removed = 0;
         if let Some(cutoff) = retention.cutoff_ms(now_ms) {
-            let mut connection = lock(&self.connection);
-            let transaction = connection.transaction().map_err(|e| e.to_string())?;
-            let files: Vec<Option<String>> = {
-                let mut statement = transaction
-                    .prepare("SELECT audio_file FROM dictations WHERE recorded_ms < :cutoff")
+            let files: Vec<Option<String>>;
+            {
+                let mut connection = lock(&self.connection);
+                let transaction = connection.transaction().map_err(|e| e.to_string())?;
+                files = {
+                    let mut statement = transaction
+                        .prepare("SELECT audio_file FROM dictations WHERE recorded_ms < :cutoff")
+                        .map_err(|e| e.to_string())?;
+                    statement
+                        .query_map(named_params! { ":cutoff": cutoff }, |row| row.get(0))
+                        .and_then(Iterator::collect)
+                        .map_err(|e| e.to_string())?
+                };
+                removed = transaction
+                    .execute(
+                        "DELETE FROM dictations WHERE recorded_ms < :cutoff",
+                        named_params! { ":cutoff": cutoff },
+                    )
                     .map_err(|e| e.to_string())?;
-                statement
-                    .query_map(named_params! { ":cutoff": cutoff }, |row| row.get(0))
-                    .and_then(Iterator::collect)
-                    .map_err(|e| e.to_string())?
-            };
-            removed = transaction
-                .execute(
-                    "DELETE FROM dictations WHERE recorded_ms < :cutoff",
-                    named_params! { ":cutoff": cutoff },
-                )
-                .map_err(|e| e.to_string())?;
-            transaction.commit().map_err(|e| e.to_string())?;
+                transaction.commit().map_err(|e| e.to_string())?;
+                if removed > 0 {
+                    wipe_deleted(&connection);
+                }
+            }
             if removed > 0 {
-                *lock(&self.rows) = None;
+                self.changed();
             }
             for name in files.into_iter().flatten() {
                 remove_recording(&self.audio_dir.join(name));
@@ -670,6 +732,19 @@ impl History {
             })
             .and_then(Iterator::collect)
             .map_err(|e| e.to_string())
+    }
+}
+
+/// Empties the write-ahead log into the database, where a deleted row is overwritten: until then
+/// the log still holds its words.
+fn wipe_deleted(connection: &Connection) {
+    let busy = connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    match busy {
+        Ok(0) => {}
+        Ok(_) => tracing::warn!("deleted words stay in History's log until it is next emptied"),
+        Err(error) => tracing::warn!(%error, "History's log was not emptied after a delete"),
     }
 }
 
@@ -868,6 +943,113 @@ mod tests {
             context_ms: Some(4),
             delivery_outcome: None,
             ..Item::default()
+        }
+    }
+
+    /// Whether `phrase` is in any of the store's files in `dir`.
+    fn on_disk(dir: &Path, phrase: &str) -> bool {
+        std::fs::read_dir(dir)
+            .expect("dir")
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.path().is_file() && e.file_name().to_string_lossy().starts_with("history")
+            })
+            .any(|e| {
+                let bytes = std::fs::read(e.path()).expect("read");
+                bytes
+                    .windows(phrase.len())
+                    .any(|part| part == phrase.as_bytes())
+            })
+    }
+
+    #[test]
+    fn deleted_words_are_gone_from_the_disk() {
+        let t = Temporary::new("wiped");
+        let history = History::open(&t.0).expect("open");
+        let now = now_ms();
+        let phrase = "marigold lanterns by the quay";
+        let put = |recorded_ms| {
+            let item = Item {
+                id: crate::new_uuid(),
+                recorded_ms,
+                raw_transcript: phrase.into(),
+                ..Item::default()
+            };
+            history.record(item.clone(), None).expect("record");
+            assert!(on_disk(&t.0, phrase));
+            item.id
+        };
+        let id = put(now);
+        assert!(history.delete(&id).expect("delete"));
+        assert!(!on_disk(&t.0, phrase), "after a delete");
+        put(now - 40 * 86_400_000);
+        assert_eq!(history.sweep(Retention::ThirtyDays, now).expect("sweep"), 1);
+        assert!(!on_disk(&t.0, phrase), "after a sweep");
+        put(now);
+        std::fs::write(t.0.join("history-unreadable-1.sqlite"), phrase).expect("aside");
+        assert_eq!(history.clear().expect("clear"), 1);
+        assert!(!on_disk(&t.0, phrase), "after a clear");
+    }
+
+    #[test]
+    fn figures_are_worked_out_again_only_after_a_change_or_a_new_day() {
+        let t = Temporary::new("figures");
+        let history = History::open(&t.0).expect("open");
+        let mut reads = 0;
+        let mut ask = |day| {
+            history
+                .figures(day, |items| {
+                    reads += 1;
+                    assert!(items.len() < 2);
+                    crate::commands::worked_out(items, now_ms())
+                })
+                .expect("figures");
+            reads
+        };
+        assert_eq!([ask(1), ask(1), ask(2)], [1, 1, 2]);
+        let item = Item {
+            id: crate::new_uuid(),
+            recorded_ms: now_ms(),
+            raw_transcript: "one".into(),
+            ..Item::default()
+        };
+        history.record(item, None).expect("record");
+        assert_eq!([ask(2), ask(2)], [3, 3]);
+    }
+
+    /// A sweep that deletes and a search that reads the rows again, at the same time.
+    #[test]
+    fn a_sweep_and_a_search_never_wait_for_each_other() {
+        let t = Temporary::new("locks");
+        let history = std::sync::Arc::new(History::open(&t.0).expect("open"));
+        let now = now_ms();
+        let (done, finished) = std::sync::mpsc::channel();
+        for sweeps in [true, false] {
+            let history = std::sync::Arc::clone(&history);
+            let done = done.clone();
+            std::thread::spawn(move || {
+                for _ in 0..400 {
+                    if sweeps {
+                        let item = Item {
+                            id: crate::new_uuid(),
+                            recorded_ms: now - 40 * 86_400_000,
+                            raw_transcript: "old".into(),
+                            ..Item::default()
+                        };
+                        history.record(item, None).expect("record");
+                        history.sweep(Retention::ThirtyDays, now).expect("sweep");
+                    } else {
+                        history.changed();
+                        history.search("").expect("search");
+                    }
+                }
+                done.send(()).expect("told");
+            });
+        }
+        for _ in 0..2 {
+            finished
+                .recv_timeout(std::time::Duration::from_secs(60))
+                .expect("neither waits forever");
         }
     }
 

@@ -328,35 +328,6 @@
   gap: 8px;
 }
 
-.writing-buttons button {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: var(--r-control);
-  box-shadow: none;
-  font: 400 var(--t-ui) / 1 var(--font-ui);
-}
-
-.writing-buttons button.writing-cancel {
-  border: 1px solid var(--field-line);
-  background: var(--field);
-  color: var(--ink);
-}
-
-.writing-buttons button.writing-cancel:hover:not(:disabled) {
-  background: var(--fill);
-}
-
-.writing-buttons button.writing-go {
-  border: 1px solid var(--strong);
-  background: var(--strong);
-  color: var(--on-strong);
-}
-
-.writing-buttons button:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
-}
-
 .writing-pick-line {
   margin: 0;
   color: var(--ink-2);

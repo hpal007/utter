@@ -59,11 +59,11 @@ pub enum Command {
     /// Whether Claude Code and Claude Desktop reach Utter through `utter mcp` ([`AgentLink`]).
     #[serde(rename = "agents.list")]
     AgentsList,
-    /// Connects each of them not yet connected everywhere; answers what it did, as a sentence.
+    /// Connects `name` (as `agents.list` names it) to Utter for every session; answers what it
+    /// did, as a sentence.
     #[serde(rename = "agents.connect")]
-    AgentsConnect,
-    /// Takes Utter out of `name`'s servers (Claude Code or Claude Desktop, as `agents.list`
-    /// names them) for every session; answers what it did, as a sentence.
+    AgentsConnect { name: String },
+    /// Takes Utter out of `name`'s servers for every session; answers what it did, as a sentence.
     #[serde(rename = "agents.disconnect")]
     AgentsDisconnect { name: String },
     /// An empty reply, whose socket token proves to `utter` that it reached this user's Utter
@@ -78,6 +78,9 @@ pub enum Command {
     /// empty when cancelled. Shortcuts are disabled meanwhile.
     #[serde(rename = "keys.capture")]
     KeysCapture,
+    /// Ends the [`Command::KeysCapture`] running, if any, keeping nothing.
+    #[serde(rename = "keys.capture_stop")]
+    KeysCaptureStop,
     /// The speech models and the meeting models ([`Model`]).
     #[serde(rename = "models.list")]
     ModelsList,

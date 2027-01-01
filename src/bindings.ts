@@ -50,7 +50,7 @@ export const commands = {
 	bannerAnswer: (id: number, yes: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("banner_answer", { id, yes }, options)),
 	/**
 	 * A press on a meeting's circle: while the button is held it follows the pointer, and dropped, it
-	 * stays there, which `overlay_place` keeps; one that does not move opens the live transcript.
+	 * stays there until the meeting ends; one that does not move opens the live transcript.
 	 */
 	circlePress: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("circle_press", undefined, options)),
 };
@@ -414,12 +414,14 @@ export type Command_Deserialize =
 { cmd: "config.choices" } | 
 /**  Whether Claude Code and Claude Desktop reach Utter through `utter mcp` ([`AgentLink`]). */
 { cmd: "agents.list" } | 
-/**  Connects each of them not yet connected everywhere; answers what it did, as a sentence. */
-{ cmd: "agents.connect" } | 
 /**
- *  Takes Utter out of `name`'s servers (Claude Code or Claude Desktop, as `agents.list`
- *  names them) for every session; answers what it did, as a sentence.
+ *  Connects `name` (as `agents.list` names it) to Utter for every session; answers what it
+ *  did, as a sentence.
  */
+{ cmd: "agents.connect"; args: {
+	name: string,
+} } | 
+/**  Takes Utter out of `name`'s servers for every session; answers what it did, as a sentence. */
 { cmd: "agents.disconnect"; args: {
 	name: string,
 } } | 
@@ -436,6 +438,8 @@ export type Command_Deserialize =
  *  empty when cancelled. Shortcuts are disabled meanwhile.
  */
 { cmd: "keys.capture" } | 
+/**  Ends the [`Command::KeysCapture`] running, if any, keeping nothing. */
+{ cmd: "keys.capture_stop" } | 
 /**  The speech models and the meeting models ([`Model`]). */
 { cmd: "models.list" } | 
 /**
@@ -888,12 +892,14 @@ export type Command_Serialize =
 { cmd: "config.choices" } | 
 /**  Whether Claude Code and Claude Desktop reach Utter through `utter mcp` ([`AgentLink`]). */
 { cmd: "agents.list" } | 
-/**  Connects each of them not yet connected everywhere; answers what it did, as a sentence. */
-{ cmd: "agents.connect" } | 
 /**
- *  Takes Utter out of `name`'s servers (Claude Code or Claude Desktop, as `agents.list`
- *  names them) for every session; answers what it did, as a sentence.
+ *  Connects `name` (as `agents.list` names it) to Utter for every session; answers what it
+ *  did, as a sentence.
  */
+{ cmd: "agents.connect"; args: {
+	name: string,
+} } | 
+/**  Takes Utter out of `name`'s servers for every session; answers what it did, as a sentence. */
 { cmd: "agents.disconnect"; args: {
 	name: string,
 } } | 
@@ -910,6 +916,8 @@ export type Command_Serialize =
  *  empty when cancelled. Shortcuts are disabled meanwhile.
  */
 { cmd: "keys.capture" } | 
+/**  Ends the [`Command::KeysCapture`] running, if any, keeping nothing. */
+{ cmd: "keys.capture_stop" } | 
 /**  The speech models and the meeting models ([`Model`]). */
 { cmd: "models.list" } | 
 /**

@@ -22,7 +22,8 @@ const NOT_A_MAILBOX: &str = "look looking looked work works working worked meet 
     arrive arrived stay staying live lives living lived start starts started end ends laugh \
     laughed smile stare point pointing sit sitting stand standing stop stopped reach career job \
     jobs office home team today tonight tomorrow morning evening night noon time good bad great \
-    best engineer manager intern lead role available";
+    best engineer manager intern lead role available register registered check visit see read buy \
+    shop find found sign log listed sold details";
 /// Words a written path or name may not start with.
 const PROSE: &str = "dot slash";
 
@@ -279,112 +280,235 @@ fn number_word(word: &str) -> Option<NumberWord> {
     }
 }
 
-/// "five lakh rupees" as ₹5,00,000, "two point five crore" as 2,50,00,000, "twelve hundred
-/// rupees" as ₹1,200: a spoken number that names lakh or crore, or is followed by rupees.
-fn amount(tokens: &[Token], at: usize) -> Option<(usize, String)> {
-    // In hundredths, so "two point five" stays whole when a scale multiplies it.
-    let (mut total, mut group): (u128, u128) = (0, 0);
-    let mut indian = false;
-    let mut last: Option<&str> = None;
-    let mut i = at;
-    while i < tokens.len() {
-        let token = &tokens[i];
-        if i > at && (!tokens[i - 1].trail.is_empty() || !token.lead.is_empty()) {
+/// The digits kept after the point, enough for a crore to come out to the rupee, and one in them.
+const PLACES: usize = 7;
+const ONE: u128 = 10_000_000;
+
+/// "1.255" counted in [`ONE`]s; `None` for a word that is not a plain figure, or is too long to be
+/// an amount.
+fn figure(word: &str) -> Option<u128> {
+    let (whole, part) = word.split_once('.').unwrap_or((word, ""));
+    let digits = |text: &str| text.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() || whole.len() > 15 || part.len() > PLACES {
+        return None;
+    }
+    if !digits(whole) || !digits(part) {
+        return None;
+    }
+    let part: u128 = format!("{part:0<PLACES$}").parse().ok()?;
+    Some(whole.parse::<u128>().ok()? * ONE + part)
+}
+
+/// Whether the word is a number in words or digits.
+fn is_number(token: &Token) -> bool {
+    number_word(&token.lower()).is_some()
+        || (token.word.starts_with(|c: char| c.is_ascii_digit())
+            && token
+                .word
+                .chars()
+                .all(|c| c.is_ascii_digit() || ".,".contains(c)))
+}
+
+fn is_lakh_or_crore(token: &Token) -> bool {
+    matches!(number_word(&token.lower()), Some(NumberWord::Scale(scale)) if scale >= 100_000)
+}
+
+/// Where the number words in a row from `at` end, "point" between two of them one too.
+fn number_run(tokens: &[Token], at: usize) -> usize {
+    let joined =
+        |i: usize| i < tokens.len() && tokens[i - 1].trail.is_empty() && tokens[i].lead.is_empty();
+    let mut end = at + 1;
+    while joined(end) {
+        if is_number(&tokens[end]) {
+            end += 1;
+        } else if tokens[end].lower() == "point" && joined(end + 1) && is_number(&tokens[end + 1]) {
+            end += 2;
+        } else {
             break;
         }
-        let word = token.lower();
-        let next_is_scale = tokens
-            .get(i + 1)
-            .and_then(|t| number_word(&t.lower()))
-            .is_some_and(|s| matches!(s, NumberWord::Hundred | NumberWord::Scale(_)));
-        if i == at && word == "a" && next_is_scale && token.trail.is_empty() {
-            group = 100;
-            last = Some("unit");
-            i += 1;
-            continue;
-        }
-        let digits = token.word.chars().all(|c| c.is_ascii_digit() || c == '.');
-        if let Some(figure) = token
-            .word
-            .parse::<f64>()
-            .ok()
-            // A figure too long to be an amount would overflow the hundredths below.
-            .filter(|figure| digits && last.is_none() && *figure < 1e15)
-        {
-            group = (figure * 100.0).round() as u128;
-            last = Some("unit");
-            i += 1;
-            continue;
-        }
-        if word == "point" && matches!(last, Some("unit" | "tens")) {
-            let (mut hundredths, mut places) = (0u128, 0);
-            let mut j = i + 1;
-            while j < tokens.len() && places < 2 {
-                match number_word(&tokens[j].lower()) {
-                    Some(NumberWord::Unit(d)) if d < 10 && tokens[j - 1].trail.is_empty() => {
-                        hundredths = hundredths * 10 + u128::from(d);
-                        places += 1;
-                        j += 1;
+    }
+    end
+}
+
+/// A run of number words read as one number, in [`ONE`]s.
+struct Spoken {
+    /// Up to the last scale said.
+    scaled: u128,
+    /// After it, and where that starts.
+    rest: u128,
+    rest_from: usize,
+    rest_has_hundred: bool,
+}
+
+/// The number words in `at..end` as one number; `None` when they do not make one: two numbers in
+/// a row ("two three lakh"), or a scale not smaller than the one before it ("five thousand ten
+/// thousand", "one lakh crore").
+fn spoken(tokens: &[Token], at: usize, end: usize) -> Option<Spoken> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Last {
+        Nothing,
+        Unit,
+        Tens,
+        Figure,
+        Decimals,
+        Hundred,
+    }
+    let (mut scaled, mut group) = (0u128, 0u128);
+    let mut smallest = u128::MAX;
+    let (mut last, mut has_hundred, mut rest_from) = (Last::Nothing, false, at);
+    let mut i = at;
+    while i < end {
+        let word = tokens[i].lower();
+        if i == at && word == "a" {
+            group = ONE;
+            last = Last::Unit;
+        } else if word == "point" && matches!(last, Last::Unit | Last::Tens) {
+            let mut place = ONE;
+            while let Some(NumberWord::Unit(digit)) = tokens
+                .get(i + 1)
+                .filter(|_| i + 1 < end)
+                .and_then(|t| number_word(&t.lower()))
+                && digit < 10
+            {
+                place /= 10;
+                if place == 0 {
+                    return None;
+                }
+                group += u128::from(digit) * place;
+                i += 1;
+            }
+            if place == ONE {
+                return None;
+            }
+            last = Last::Decimals;
+        } else if let Some(number) = number_word(&word) {
+            match (number, last) {
+                (NumberWord::Unit(n), Last::Nothing | Last::Hundred) => {
+                    group += u128::from(n) * ONE;
+                    last = Last::Unit;
+                }
+                (NumberWord::Unit(n @ 1..=9), Last::Tens) => {
+                    group += u128::from(n) * ONE;
+                    last = Last::Unit;
+                }
+                (NumberWord::Tens(n), Last::Nothing | Last::Hundred) => {
+                    group += u128::from(n) * ONE;
+                    last = Last::Tens;
+                }
+                (NumberWord::Hundred, Last::Unit | Last::Tens | Last::Figure) if !has_hundred => {
+                    group *= 100;
+                    has_hundred = true;
+                    last = Last::Hundred;
+                }
+                (NumberWord::Scale(scale), _) if last != Last::Nothing => {
+                    let value = group * u128::from(scale);
+                    if value >= smallest {
+                        return None;
                     }
-                    _ => break,
+                    scaled += value;
+                    smallest = u128::from(scale) * ONE;
+                    (group, last, has_hundred, rest_from) = (0, Last::Nothing, false, i + 1);
                 }
+                _ => return None,
             }
-            if places == 0 {
-                break;
-            }
-            group += if places == 1 {
-                hundredths * 10
-            } else {
-                hundredths
-            };
-            last = Some("point");
-            i = j;
-            continue;
-        }
-        match (number_word(&word), last) {
-            (Some(NumberWord::Unit(n)), None | Some("tens" | "hundred" | "scale")) => {
-                if last == Some("tens") && n >= 10 {
-                    break;
-                }
-                group += u128::from(n) * 100;
-                last = Some("unit");
-            }
-            (Some(NumberWord::Tens(n)), None | Some("hundred" | "scale")) => {
-                group += u128::from(n) * 100;
-                last = Some("tens");
-            }
-            (Some(NumberWord::Hundred), Some("unit" | "tens")) => {
-                group *= 100;
-                last = Some("hundred");
-            }
-            (Some(NumberWord::Scale(scale)), Some("unit" | "tens" | "hundred" | "point")) => {
-                total += group * u128::from(scale);
-                group = 0;
-                indian |= scale >= 100_000;
-                last = Some("scale");
-            }
-            _ => break,
+        } else {
+            group = figure(tokens[i].word).filter(|_| last == Last::Nothing)?;
+            last = Last::Figure;
         }
         i += 1;
     }
-    last?;
-    let value = total + group;
-    let rupees = tokens.get(i).is_some_and(|t| {
-        tokens[i - 1].trail.is_empty() && matches!(t.lower().as_str(), "rupees" | "rupee")
-    });
-    if !(indian || rupees) {
-        return None;
-    }
-    let figure = indian_grouping(value);
-    if rupees {
-        Some((i + 1, format!("₹{figure}")))
-    } else {
-        Some((i, figure))
-    }
+    (group < smallest).then_some(Spoken {
+        scaled,
+        rest: group,
+        rest_from,
+        rest_has_hundred: has_hundred,
+    })
 }
 
-/// `hundredths` as a figure grouped the Indian way: 2,50,00,000, 1,200.50.
-fn indian_grouping(hundredths: u128) -> String {
+/// Whether the number at `at` ends a range whose start has no lakh or crore of its own: "two to
+/// three lakh" says two lakh, which only the words as said show.
+fn ends_a_range(tokens: &[Token], at: usize) -> bool {
+    let Some(start) = at.checked_sub(2) else {
+        return false;
+    };
+    let joiner = &tokens[at - 1];
+    if !["to", "or", "and"].iter().any(|word| joiner.is(word))
+        || !tokens[start].trail.is_empty()
+        || !is_number(&tokens[start])
+    {
+        return false;
+    }
+    !tokens[..=start]
+        .iter()
+        .rev()
+        .take_while(|token| is_number(token) || token.lower() == "point")
+        .any(is_lakh_or_crore)
+}
+
+/// "five lakh rupees" as ₹5,00,000, "two point five crore" as 2,50,00,000, "twelve hundred
+/// rupees" as ₹1,200: a spoken number that names lakh or crore, or is followed by rupees. Number
+/// words that could be read two ways are all left as said, never half written.
+fn amount(tokens: &[Token], at: usize) -> Option<(usize, String)> {
+    let first = &tokens[at];
+    let next = tokens
+        .get(at + 1)
+        .filter(|next| first.trail.is_empty() && next.lead.is_empty());
+    let next = next.and_then(|next| number_word(&next.lower()));
+    let a =
+        first.lower() == "a" && matches!(next, Some(NumberWord::Hundred | NumberWord::Scale(_)));
+    if !a && !is_number(first) {
+        return None;
+    }
+    let in_digits = first.word.starts_with(|c: char| c.is_ascii_digit());
+    if in_digits && matches!(next, Some(NumberWord::Unit(_) | NumberWord::Tens(_))) {
+        // "in 2026 five lakh": a number of its own before the amount.
+        return None;
+    }
+    let end = number_run(tokens, at);
+    let rupees = tokens.get(end).is_some_and(|t| {
+        tokens[end - 1].trail.is_empty()
+            && t.lead.is_empty()
+            && matches!(t.lower().as_str(), "rupees" | "rupee")
+    });
+    if !rupees && !tokens[at..end].iter().any(is_lakh_or_crore) {
+        return None;
+    }
+    let as_said = || {
+        let (last, before) = tokens[at..end].split_last()?;
+        let mut text: String = before.iter().flat_map(|t| [t.word, t.space]).collect();
+        text.push_str(last.word);
+        Some((end, text))
+    };
+    let part_of_one = a && at > 0 && ["half", "quarter"].iter().any(|w| tokens[at - 1].is(w));
+    if part_of_one || (in_digits && first.lead == ".") || ends_a_range(tokens, at) {
+        return as_said();
+    }
+    let Some(number) = spoken(tokens, at, end) else {
+        return as_said();
+    };
+    if rupees {
+        let figure = indian_grouping(number.scaled + number.rest);
+        let symbol = if first.lead.ends_with('₹') {
+            ""
+        } else {
+            "₹"
+        };
+        return Some((end + 1, format!("{symbol}{figure}")));
+    }
+    let rest = end - number.rest_from;
+    if rest == 0 || number.rest_has_hundred {
+        return Some((end, indian_grouping(number.scaled + number.rest)));
+    }
+    if rest == 1 && number.rest < 20 * ONE {
+        // "five lakh two weeks ago": the last number counts something else.
+        return Some((number.rest_from, indian_grouping(number.scaled)));
+    }
+    as_said()
+}
+
+/// `value`, in [`ONE`]s, as a figure grouped the Indian way: 2,50,00,000, 1,200.50.
+fn indian_grouping(value: u128) -> String {
+    let hundredths = (value + ONE / 200) / (ONE / 100);
     let whole = (hundredths / 100).to_string();
     let mut grouped = String::new();
     let digits: Vec<char> = whole.chars().collect();
@@ -453,6 +577,11 @@ mod tests {
                 "my career at google dot com started early",
                 "my career at google.com started early",
             ),
+            ("register at example dot com", "register at example.com"),
+            (
+                "more details at example dot com",
+                "more details at example.com",
+            ),
         ] {
             assert_eq!(written(said), typed);
         }
@@ -474,8 +603,65 @@ mod tests {
             ("three crore people", "3,00,00,000 people"),
             ("1.5 lakh rupees", "₹1,50,000"),
             ("one point two five crore rupees", "₹1,25,00,000"),
+            (
+                "one lakh twenty three thousand four hundred fifty six rupees",
+                "₹1,23,456",
+            ),
+            ("1.255 crore rupees", "₹1,25,50,000"),
+            ("one point two five five crore", "1,25,50,000"),
+            ("1.234 lakh", "1,23,400"),
+            ("1 lakh 50 thousand rupees", "₹1,50,000"),
+            ("₹5 lakh rupees", "₹5,00,000"),
+            ("₹5 lakh", "₹5,00,000"),
+            ("two lakh to three lakh rupees", "2,00,000 to ₹3,00,000"),
+            ("in 2026 five lakh rupees", "in 2026 ₹5,00,000"),
+            ("up to five lakh rupees", "up to ₹5,00,000"),
         ] {
             assert_eq!(written(said), typed, "{said}");
+        }
+    }
+
+    /// A number that counts something else is no part of the amount before it.
+    #[test]
+    fn an_amount_ends_before_the_next_number() {
+        for (said, typed) in [
+            (
+                "we paid five lakh two weeks ago",
+                "we paid 5,00,000 two weeks ago",
+            ),
+            (
+                "they raised three crore one year ago",
+                "they raised 3,00,00,000 one year ago",
+            ),
+            ("5 lakh 2 weeks ago", "5,00,000 2 weeks ago"),
+        ] {
+            assert_eq!(written(said), typed, "{said}");
+        }
+    }
+
+    /// Two amounts in a row, a range, and words that make no one number stay whole as said.
+    #[test]
+    fn amounts_that_read_two_ways_are_left_as_said() {
+        for said in [
+            "five thousand ten thousand rupees",
+            "one lakh two lakh rupees",
+            "two hundred three hundred rupees",
+            "two to three lakh rupees",
+            "five to ten crore",
+            "between two and three lakh",
+            "2 to 3 lakh rupees",
+            "twenty to thirty rupees",
+            "two three lakh rupees",
+            "twenty five thirty rupees",
+            "one lakh crore rupees",
+            "one lakh twenty thousand fifty six",
+            "two point twenty five crore",
+            "half a crore rupees",
+            "one hundred and forty rupees",
+            "few lakh fifty thousand rupees",
+            ".5 lakh",
+        ] {
+            assert_eq!(written(said), said);
         }
     }
 

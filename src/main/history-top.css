@@ -1,5 +1,5 @@
 /* The top of the Dictation page (history-top.ts), on the Meetings page's section and papers
-   (meetings-top.css): a smaller heading, as the list and the words under it are the page. */
+   (meetings-top.css). */
 .history > .day {
   flex: none;
   margin: 0;
@@ -7,10 +7,6 @@
 
 .history .day-say {
   padding: 24px 0 22px;
-}
-
-.history .day-title {
-  font-size: 40px;
 }
 
 .history .day-papers {
@@ -35,7 +31,7 @@
 
 .history .paper-week {
   flex: 1;
-  min-height: 152px;
+  min-height: 144px;
 }
 
 /* Each app on a line: its icon, its bar, its share; the one used most in ink. An app with no icon
@@ -70,7 +66,7 @@
 }
 
 .app-bars small {
-  font-size: 11px;
+  font-size: var(--t-tiny);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -101,10 +97,6 @@
     display: block;
   }
 
-  .history .day-title {
-    font-size: 30px;
-  }
-
   .history .day-second {
     display: block;
   }
@@ -117,7 +109,6 @@
 /* One paper fits: the week's. */
 @media (max-width: 700px) {
   .history .day-title {
-    font-size: 26px;
     white-space: nowrap;
   }
 

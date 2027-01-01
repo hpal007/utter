@@ -11,6 +11,7 @@ import { ask } from "./ask";
 import { el, fill, type Child } from "./el";
 import { tipMore } from "./tip";
 import { confirmDialog } from "./meeting-delete";
+import { leave } from "./motion";
 import { drafterLeftBehind, drafterLeftLine, sheetWaitsFor, shortHash, size } from "./models";
 import "./model-sheet.css";
 
@@ -53,8 +54,8 @@ export function openModelSheet(opened: SheetFor, catalog: ModelsCatalog, saved: 
   const drafterCell = el("div", { class: "sheet-file" });
   const problem = el("p", { class: "sheet-problem", role: "alert" });
   const waits = el("span", { class: "sheet-waits" });
-  const cancel = el("button", { type: "button", class: "sheet-cancel" }, "Cancel");
-  const go = el("button", { type: "button", class: "sheet-go" }, editing ? "Save" : "Add");
+  const cancel = el("button", { type: "button", class: "btn" }, "Cancel");
+  const go = el("button", { type: "button", class: "btn main" }, editing ? "Save" : "Add");
   const dialog = el(
     "div",
     { class: "model-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "model-sheet-title" },
@@ -102,10 +103,10 @@ export function openModelSheet(opened: SheetFor, catalog: ModelsCatalog, saved: 
 
   /** The drafter row: none with Choose file…, or the one picked or kept with Remove. */
   const drafterLines = (): HTMLElement[] => {
-    const choose = el("button", { type: "button", class: "sheet-small" }, "Choose file…");
+    const choose = el("button", { type: "button", class: "btn" }, "Choose file…");
     choose.addEventListener("click", () => void pickDrafter());
     if (!drafter) return [el("span", { class: "grow dim" }, "None. Optional: a small model of the same family that makes it faster."), choose];
-    const remove = el("button", { type: "button", class: "sheet-small" }, "Remove");
+    const remove = el("button", { type: "button", class: "btn" }, "Remove");
     remove.addEventListener("click", () => {
       drafter = null;
       draw();
@@ -144,7 +145,7 @@ export function openModelSheet(opened: SheetFor, catalog: ModelsCatalog, saved: 
   // Focus goes back to what opened the sheet.
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const close = () => {
-    back.remove();
+    leave(back, () => back.remove());
     opener?.focus();
   };
 
@@ -253,7 +254,7 @@ function fileLines(picked: Picked, change: (() => void) | null): HTMLElement[] {
   else second = [`Reading the file, ${Math.round(picked.done * 100)}%`];
   const lines = el("div", { class: "grow sheet-file-name" }, el("b", {}, picked.name), el("span", { class: picked.problem ? "problem" : "dim" }, ...second));
   if (!change) return [lines];
-  const button = el("button", { type: "button", class: "sheet-small" }, "Change…");
+  const button = el("button", { type: "button", class: "btn" }, "Change…");
   button.addEventListener("click", change);
   return [lines, button];
 }

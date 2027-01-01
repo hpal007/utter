@@ -3,7 +3,10 @@
  * appearance chosen in settings.toml.
  */
 import "../overlay/tokens.css";
+import "../overlay/motion.css";
 import "./Main.css";
+import "../overlay/button.css";
+import "./motion.css";
 import { followTheme } from "../overlay/look";
 import { DebugPage } from "./debug";
 import { el, fill } from "./el";

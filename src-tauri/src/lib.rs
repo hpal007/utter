@@ -50,7 +50,9 @@ mod naming;
 mod note_window;
 mod notes;
 mod notices;
+mod one_copy;
 mod overlay;
+mod read_ahead;
 mod readiness;
 #[cfg(test)]
 #[path = "../../crates/utter-core/tests/support/schema_check.rs"]
@@ -177,6 +179,19 @@ pub fn run() -> tauri::Result<()> {
             let handle = app.handle().clone();
             let config_dir = handle.path().app_config_dir()?;
             let data_dir = handle.path().app_local_data_dir()?;
+            // Before any file is opened: two copies would write over each other's.
+            match one_copy::take(&data_dir) {
+                Ok(Some(only)) => {
+                    app.manage(only);
+                }
+                Ok(None) => {
+                    tracing::warn!("Utter is running already; this copy ends");
+                    std::process::exit(0);
+                }
+                Err(error) => {
+                    tracing::error!(%error, "whether another copy runs is not known");
+                }
+            }
             let models_dir = data_dir.join("models");
             let settings = Arc::new(settings::SettingsStore::load(&config_dir));
             notices::init(&config_dir);
@@ -320,7 +335,7 @@ pub fn run() -> tauri::Result<()> {
             meeting_transcript::quit(app);
             app.state::<cleanup::Cleanup>().quit();
             app.state::<Arc<meeting_transcript::SummaryHelper>>().quit();
-            app.state::<Arc<meeting_words::WordsHelper>>().stop();
+            app.state::<Arc<meeting_words::WordsHelper>>().quit();
             // Tauri's own cleanup, which `exit_now` would otherwise skip.
             app.cleanup_before_exit();
             tracing::info!("Utter quit");
@@ -338,11 +353,12 @@ fn start_history_sweep(history: Arc<history::History>, settings: Arc<settings::S
         .name("utter-history-sweep".into())
         .spawn(move || {
             loop {
-                let retention = settings.get().history_retention.into();
-                match history.sweep(retention, history::now_ms()) {
-                    Ok(0) => {}
-                    Ok(removed) => tracing::info!(removed, "old dictations deleted"),
-                    Err(error) => tracing::warn!(%error, "History sweep failed"),
+                if let Some(retention) = settings.retention_to_apply() {
+                    match history.sweep(retention.into(), history::now_ms()) {
+                        Ok(0) => {}
+                        Ok(removed) => tracing::info!(removed, "old dictations deleted"),
+                        Err(error) => tracing::warn!(%error, "History sweep failed"),
+                    }
                 }
                 std::thread::sleep(HISTORY_SWEEP_INTERVAL);
             }

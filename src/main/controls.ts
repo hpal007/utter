@@ -20,7 +20,7 @@ export function placeMenu(menu: HTMLElement, x: number, y: number, end: "left" |
 
 /** A small button; its key works but is not shown: shortcuts show only in menus. */
 export function keyed(label: string, key: string, act: () => void, disabled = false): HTMLButtonElement {
-  const made = el("button", { type: "button", class: "keyed", "aria-keyshortcuts": key }, label);
+  const made = el("button", { type: "button", class: "btn", "aria-keyshortcuts": key }, label);
   made.disabled = disabled;
   made.addEventListener("click", act);
   return made;

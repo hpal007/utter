@@ -1,0 +1,244 @@
+/* How the window moves (`motion.ts`). The times and the curve are tokens.css's. With Reduce Motion on everything only fades: nothing travels.
+
+   `--shown-for` is how long ago, in ms, what is drawn was first shown: a page drawn anew goes on
+   from there, and does not start its message or its closing row again. */
+
+/* A page in place of another, a call opened (from the right) and left (back from the left). */
+.arrive {
+  animation: arrive var(--t-move) var(--curve) backwards;
+}
+
+.arrive.up {
+  --from: 0 6px;
+}
+
+.arrive.right {
+  --from: 16px 0;
+}
+
+.arrive.left {
+  --from: -16px 0;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: var(--from);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* A page still being read, laid out under the one shown. */
+.body {
+  position: relative;
+}
+
+.body > .waiting {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
+/* The tab raised under the page shown; it slides from one to the other. */
+.top-tabs {
+  position: relative;
+}
+
+.top-thumb {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  height: 26px;
+  border-radius: var(--r-small);
+  background: var(--seg-on);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.08);
+  transition: opacity var(--t-quick) ease-out;
+}
+
+.top-thumb.slides {
+  transition:
+    translate var(--t-move) var(--curve),
+    width var(--t-move) var(--curve);
+}
+
+.top-thumb.none {
+  opacity: 0;
+}
+
+/* Settings, over the page. */
+.settings {
+  animation: arrive var(--t-move) var(--curve) backwards;
+  --from: 0 6px;
+}
+
+/* Search, the sheets and the dialogs, on their dim ground. */
+:is(.cmdk-back, .sheet-back, .delete-back, .writing-back) {
+  animation: fade-in var(--t-quick) ease-out calc(var(--shown-for, 0) * -1ms) backwards;
+}
+
+:is(.cmdk-back, .sheet-back, .delete-back, .writing-back) > * {
+  animation: panel-in var(--t-move) var(--curve) calc(var(--shown-for, 0) * -1ms) backwards;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.98;
+  }
+}
+
+.leaving:is(.cmdk-back, .sheet-back, .delete-back, .writing-back, .row-menu) {
+  animation: fade-out var(--t-quick) ease-in forwards;
+}
+
+.leaving:is(.cmdk-back, .sheet-back, .delete-back, .writing-back) > * {
+  animation: panel-out var(--t-quick) ease-in forwards;
+}
+
+@keyframes panel-out {
+  to {
+    scale: 0.98;
+  }
+}
+
+/* What was just done, at the window's foot. */
+.said-line {
+  animation: said-in var(--t-move) var(--curve) calc(var(--shown-for, 0) * -1ms) backwards;
+}
+
+.said-line.leaving {
+  animation: said-out var(--t-quick) ease-in forwards;
+}
+
+@keyframes said-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes said-out {
+  to {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* A meeting deleted closes up, and one kept by Undo opens again; `--tall` is its height. */
+.meetings .closing,
+.meetings .opening {
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.meetings .closing {
+  animation: row-close var(--t-move) var(--curve) calc(var(--shown-for, 0) * -1ms) both;
+  pointer-events: none;
+}
+
+.meetings .opening {
+  animation: row-open var(--t-move) var(--curve) calc(var(--shown-for, 0) * -1ms) backwards;
+}
+
+@keyframes row-close {
+  from {
+    height: var(--tall);
+  }
+
+  to {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes row-open {
+  from {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+
+  to {
+    height: var(--tall);
+  }
+}
+
+/* A task ticked: the box fills and its tick is drawn. */
+.task-box {
+  transition:
+    background-color var(--t-quick) ease-out,
+    border-color var(--t-quick) ease-out;
+}
+
+.task-box path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset var(--t-move) var(--curve);
+}
+
+.task.done .task-box path {
+  stroke-dashoffset: 0;
+}
+
+/* A row pressed, but not when a button in it is. `:root` has the press win over the row's hover in
+   whatever order the build loads the stylesheets. */
+:is(.meetings .row, .history .rows .row, .writing-row:not(.writing-columns)) {
+  transition: background-color var(--t-quick) ease-out;
+}
+
+:root .meetings .row:active:not(:has(button:active)),
+:root .history .rows .row:active,
+:root .writing-row:not(.writing-columns):active:not(:has(button:active)),
+:root .cmdk .cmdk-item:active {
+  background: var(--press);
+  transition-duration: var(--t-press);
+}
+
+:root button:is(.task, .offered, .fold-line):active:not(:disabled),
+:root .row-menu button.menu-row:active:not(:disabled) {
+  scale: none;
+  background: var(--press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive,
+  .settings,
+  .said-line,
+  :is(.cmdk-back, .sheet-back, .delete-back, .writing-back) > * {
+    animation-name: fade-in;
+  }
+
+  .said-line.leaving {
+    animation-name: fade-out;
+  }
+
+  .leaving:is(.cmdk-back, .sheet-back, .delete-back, .writing-back) > *,
+  .meetings .opening {
+    animation: none;
+  }
+
+  .meetings .closing {
+    animation: fade-out var(--t-quick) ease-out calc(var(--shown-for, 0) * -1ms) both;
+  }
+
+  .top-thumb.slides,
+  .task-box path {
+    transition: none;
+  }
+}

@@ -1130,6 +1130,9 @@ fn confirm(question: &str) -> bool {
     !answer.trim().to_ascii_lowercase().starts_with('n')
 }
 
+/// An editor back sooner than this was not read and closed by a person.
+const EDITOR_RETURNED_AT_ONCE: std::time::Duration = std::time::Duration::from_secs(1);
+
 fn config_edit(app: &App) -> Exit {
     let path = app.settings_path();
     let running = app.running();
@@ -1148,12 +1151,22 @@ fn config_edit(app: &App) -> Exit {
     };
     let before = std::fs::read_to_string(&target).unwrap_or_default();
     let exit = loop {
+        let opened = std::time::Instant::now();
         if let Err(why) = edit(&target) {
             eprintln!("utter: {why}");
             break Exit::Failed;
         }
         let text = std::fs::read_to_string(&target).unwrap_or_default();
         if text == before {
+            // A window editor that did not wait: the file is likely still open in it, so the copy
+            // stays for what is saved there.
+            if running && opened.elapsed() < EDITOR_RETURNED_AT_ONCE {
+                eprintln!(
+                    "utter: the editor returned at once, so nothing was saved. If it is still open, set EDITOR to wait for it (`code --wait`) and run this again; what you save now goes only to {}",
+                    target.display()
+                );
+                return Exit::Failed;
+            }
             println!("No change.");
             break Exit::Done;
         }

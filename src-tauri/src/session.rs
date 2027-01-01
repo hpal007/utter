@@ -251,6 +251,8 @@ impl ShortcutSession {
             // The note pop-up's key goes to the pop-up, never to dictation.
             NoteActivated | NoteDeactivated => return Vec::new(),
             KeyPressedDuringHold(_) => {
+                // On a locked recording, the press was for that key and not a tap to stop.
+                self.controller.handle(event, false);
                 // A key this soon after the hold began makes it a system chord (Fn+E, ⌘Tab): the
                 // take is dropped, as the key has gone to the system.
                 let Some(started) = self.hold_started_at else {
@@ -293,16 +295,17 @@ impl ShortcutSession {
                 return self.lock(inputs);
             }
             let (mut steps, inputs) = self.release_held(inputs);
-            let after = self.after_tap(event, at, hold_began, &inputs);
-            if after.contains(&DictationAction::Stop) {
-                // The tap that stops a dictation is not half of a double tap, so tapping twice
-                // to stop does not lock a new one.
-                self.double_tap.reset();
-            }
-            steps.extend(after);
+            steps.extend(self.after_tap(event, at, hold_began, &inputs));
             return steps;
         }
-        self.after_tap(event, at, hold_began, inputs)
+        let was_locked = self.controller.hold_locked;
+        let steps = self.after_tap(event, at, hold_began, inputs);
+        if was_locked && steps.contains(&DictationAction::Stop) {
+            // The tap that stops a dictation is not half of a double tap, so tapping twice to
+            // stop does not lock a new one.
+            self.double_tap.reset();
+        }
+        steps
     }
 
     /// The actions for `event` once it is known not to be a locking second tap.
@@ -488,14 +491,39 @@ mod tests {
         assert!(s.escape_cancels(locked));
         let later = t + Duration::from_secs(3);
         assert!(s.event(&HoldDeactivated, later, &inputs(locked)).is_empty());
+        let tap = later + Duration::from_secs(1);
+        assert!(s.event(&HoldActivated, tap, &inputs(locked)).is_empty());
         assert_eq!(
             s.event(
-                &HoldActivated,
-                later + Duration::from_secs(1),
+                &HoldDeactivated,
+                tap + Duration::from_millis(80),
                 &inputs(locked)
             ),
             [DictationAction::Stop]
         );
+    }
+
+    /// ⌥⎋ with the hold key's own Option throws a locked recording away: the press of Option is
+    /// not the tap that stops and types it.
+    #[test]
+    fn the_hold_key_pressed_with_another_does_not_stop_a_locked_dictation() {
+        let t = Instant::now();
+        let ms = |n| t + Duration::from_millis(n);
+        let locked = Some(ActiveRecording { mode: Mode::Toggle });
+        for key_after in [100, 900] {
+            let mut s = ShortcutSession::new(t);
+            s.event(&HoldActivated, t, &inputs(None));
+            s.event(&HoldDeactivated, ms(100), &inputs(hold()));
+            s.event(&HoldActivated, ms(250), &inputs(hold()));
+            s.event(&HoldDeactivated, ms(350), &inputs(locked));
+            for (event, at) in [
+                (HoldActivated, 5000),
+                (KeyPressedDuringHold(53), 5000 + key_after),
+                (HoldDeactivated, 6000),
+            ] {
+                assert!(s.event(&event, ms(at), &inputs(locked)).is_empty());
+            }
+        }
     }
 
     /// Tapping twice to stop a locked dictation, as it was started, only stops it.
@@ -509,8 +537,9 @@ mod tests {
         s.event(&HoldDeactivated, ms(100), &inputs(hold()));
         s.event(&HoldActivated, ms(250), &inputs(hold()));
         s.event(&HoldDeactivated, ms(350), &inputs(locked));
+        s.event(&HoldActivated, ms(5000), &inputs(locked));
         assert_eq!(
-            s.event(&HoldActivated, ms(5000), &inputs(locked)),
+            s.event(&HoldDeactivated, ms(5100), &inputs(locked)),
             [DictationAction::Stop]
         );
         s.stopped();
@@ -518,7 +547,6 @@ mod tests {
             busy: true,
             ..inputs(None)
         };
-        s.event(&HoldDeactivated, ms(5100), &busy);
         assert!(s.event(&HoldActivated, ms(5250), &busy).is_empty());
         s.event(&HoldDeactivated, ms(5350), &busy);
         assert_eq!(s.take_queued(), None);

@@ -131,8 +131,6 @@ impl SummaryReply {
 pub enum SummaryError {
     /// The reply was not in the asked-for format.
     Unreadable,
-    /// A merge round left as many parts as it was given.
-    TooLong,
     /// The reply still carried the prompt's scaffolding.
     EchoedPrompt,
     /// The reply ran on far past what it was given.
@@ -157,9 +155,6 @@ impl std::fmt::Display for SummaryError {
             Self::Unreadable => f.write_str(
                 "The model\u{2019}s reply was not a summary. Try again, or choose another summary model.",
             ),
-            Self::TooLong => {
-                f.write_str("The meeting is too long to merge into one summary.")
-            }
             Self::EchoedPrompt => f.write_str(
                 "The model answered with the prompt instead of a summary. Try again, or choose another summary model.",
             ),
@@ -340,10 +335,32 @@ fn heading_section(heading: &str) -> Option<Section> {
         "headline" => Some(Section::Headline),
         "topics" => Some(Section::Topics),
         "summary" | "key points" => Some(Section::Points),
-        "decisions" | "decisions made" => Some(Section::Decisions),
-        "action items" | "action item" | "next steps" => Some(Section::Actions),
+        "decisions" | "decisions made" | "key decisions" => Some(Section::Decisions),
+        "action items" | "action item" | "actions" | "next steps" => Some(Section::Actions),
         _ => None,
     }
+}
+
+/// `heading` without a count after it: "action items (2)".
+fn uncounted(heading: &str) -> &str {
+    match heading.rsplit_once('(') {
+        Some((before, count))
+            if count
+                .strip_suffix(')')
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) =>
+        {
+            before.trim_end()
+        }
+        _ => heading,
+    }
+}
+
+/// Whether `line`, lowercased as `heading`, heads the action items in more words: "## Action
+/// items for the team". Only a line marked as a heading, never a task that starts that way.
+fn heads_actions(line: &str, heading: &str) -> bool {
+    (line.starts_with(['#', '*']) || line.ends_with(':'))
+        && !line.starts_with("* ")
+        && heading.starts_with("action items ")
 }
 
 /// A topic's title, when `line` (under `TOPICS:`) starts one: `## Title`, `### Title:` or
@@ -380,7 +397,9 @@ fn sections(reply: &str, start: Section) -> SummaryReply {
             }
             continue;
         }
-        if let Some(next) = heading_section(heading) {
+        let next = heading_section(uncounted(heading))
+            .or_else(|| heads_actions(line, heading).then_some(Section::Actions));
+        if let Some(next) = next {
             section = next;
             continue;
         }
@@ -654,14 +673,16 @@ fn one_owner(person: &str, speakers: &[String]) -> Option<String> {
     {
         return Some(format!("Speaker {number}"));
     }
-    speakers.iter().find_map(|name| {
-        let first_word = name.split(' ').next().unwrap_or_default();
-        if lowercased(name) == lowered {
-            Some(name.clone())
-        } else {
-            (lowercased(first_word) == lowered).then(|| first_word.to_owned())
-        }
-    })
+    if let Some(name) = speakers.iter().find(|name| lowercased(name) == lowered) {
+        return Some(name.clone());
+    }
+    // A first name two speakers share names neither.
+    let mut firsts = speakers
+        .iter()
+        .filter_map(|name| name.split(' ').next())
+        .filter(|first| lowercased(first) == lowered);
+    let first = firsts.next()?;
+    firsts.next().is_none().then(|| first.to_owned())
 }
 
 /// Who does an action item written `Who: task` (as [`owner_first`] writes it) and the task:
@@ -683,9 +704,12 @@ pub fn owner_and_task(item: &str, speakers: &[String]) -> (Option<String>, Strin
 
 /// `owner` as one of `speakers` spells their whole name, when it is that name's first word.
 fn whole_name(owner: String, speakers: &[String]) -> String {
+    if speakers.contains(&owner) {
+        return owner;
+    }
     speakers
         .iter()
-        .find(|name| *name != &owner && name.split(' ').next().is_some_and(|first| first == owner))
+        .find(|name| name.split(' ').next().is_some_and(|first| first == owner))
         .cloned()
         .unwrap_or(owner)
 }
@@ -926,6 +950,7 @@ pub fn write_up(
     }
     let mut summary_failure = None;
     let mut parts_missing = 0;
+    let mut parts_apart = false;
     match summarize(
         &mut asker,
         &summary_source(source_of.text, source_of.notes),
@@ -934,9 +959,14 @@ pub fn write_up(
         is_talk(source_of.turns),
         source_of.day,
     ) {
-        Ok((summary, missing)) => {
+        Ok(Summarized {
+            summary,
+            missing,
+            apart,
+        }) => {
             write_up.summary = Some(summary);
             parts_missing = missing;
+            parts_apart = apart;
             progress(&write_up);
         }
         Err(error) => summary_failure = Some(error.to_string()),
@@ -963,6 +993,7 @@ pub fn write_up(
         None => {
             let notes: Vec<String> = [
                 (parts_missing > 0).then(|| missing_parts_note(parts_missing)),
+                parts_apart.then(|| PARTS_APART.to_owned()),
                 title_failure.map(|why| format!("No title: {why}")),
             ]
             .into_iter()
@@ -1029,6 +1060,19 @@ fn has_hindi(source_of: WriteUpSource<'_>) -> bool {
     ScriptPolicy::applies(source_of.text) || source_of.notes.is_some_and(ScriptPolicy::applies)
 }
 
+/// The note on a summary whose parts the model could not merge.
+const PARTS_APART: &str = "The call was summarized in parts that could not be merged, so each \
+    part's topics follow one another.";
+
+/// What [`summarize`] made.
+struct Summarized {
+    summary: MeetingSummary,
+    /// How many parts are missing from it.
+    missing: usize,
+    /// Its parts follow one another, not merged.
+    apart: bool,
+}
+
 /// The note on a summary written without some of its parts.
 fn missing_parts_note(missing: usize) -> String {
     match missing {
@@ -1043,12 +1087,12 @@ fn missing_parts_note(missing: usize) -> String {
 /// `text` names, and held to the lines it cites ([`grounded`]); then, with more than one part,
 /// the parts' headlines, topics and decisions merged round by round until one part is left,
 /// topic by topic and with nothing cut to a count. Merges read no action items, so they shrink;
-/// every part's action items are kept in order, each once. A part whose reply is unusable (cut off,
+/// every part's action items are kept in order, each once. Parts that cannot be merged are kept one
+/// after the other ([`one_after_another`]). A part whose reply is unusable (cut off,
 /// unreadable, the prompt echoed, run on) is asked again in two halves; a half that fails too is
 /// left out and counted, so one bad reply does not lose the rest. With nothing written in a
 /// round, its first error fails the summary. Each action item is then read into who, the task
-/// and the day it is due for a meeting on `day` ([`tasks::read_item`]). Returns the summary and
-/// how many parts are missing.
+/// and the day it is due for a meeting on `day` ([`tasks::read_item`]).
 fn summarize(
     asker: &mut Asker<'_>,
     text: &str,
@@ -1056,7 +1100,7 @@ fn summarize(
     hindi: bool,
     talk: bool,
     day: Option<i64>,
-) -> Result<(MeetingSummary, usize), SummaryError> {
+) -> Result<Summarized, SummaryError> {
     let speakers = speakers_in(text);
     let said = grounding_lines(text);
     let task = meeting::task(
@@ -1073,7 +1117,7 @@ fn summarize(
             .collect()
     };
     let mut parts: Vec<SummaryReply> =
-        summarize_pieces(asker, &pieces, &task, terms, true, &mut missing)?
+        summarize_pieces(asker, &pieces, &task, terms, &mut missing)?
             .into_iter()
             .map(|part| grounded(part, &said, &speakers))
             .collect();
@@ -1085,7 +1129,11 @@ fn summarize(
         }
         let action_items = read(each_once(part.action_items.clone().into_iter()));
         let part = split_long_topics(asker, part, terms)?;
-        return Ok((written(part, action_items), missing));
+        return Ok(Summarized {
+            summary: written(part, action_items),
+            missing,
+            apart: false,
+        });
     }
     let action_items = each_once(parts.iter().flat_map(|part| {
         part.action_items
@@ -1100,22 +1148,77 @@ fn summarize(
         let joined: Vec<String> = parts.iter().map(part_text).collect();
         let pieces = asker.pieces(&joined.join("\n\n"), &task, terms)?;
         if pieces.len() >= parts.len() {
-            return Err(SummaryError::TooLong);
+            break;
         }
-        let before = parts.len();
-        parts = summarize_pieces(asker, &pieces, &task, terms, false, &mut missing)?;
-        // A piece asked again in halves can come back as more parts than went in.
-        if parts.len() >= before {
-            return Err(SummaryError::TooLong);
+        match merged_pieces(asker, &pieces, &task, terms)? {
+            Some(merged) => parts = merged,
+            None => break,
         }
     }
+    let apart = parts.len() > 1;
     // The last merge read the whole meeting's parts, so its headline and gist are the meeting's.
-    let merged = uncited(grounded(parts.remove(0), &said, &speakers));
+    let whole = if apart {
+        one_after_another(parts)
+    } else {
+        parts.remove(0)
+    };
+    let merged = uncited(grounded(whole, &said, &speakers));
     if !merged.has_points() {
         return Err(SummaryError::Unreadable);
     }
     let merged = split_long_topics(asker, merged, terms)?;
-    Ok((written(merged, read(action_items)), missing))
+    Ok(Summarized {
+        summary: written(merged, read(action_items)),
+        missing,
+        apart,
+    })
+}
+
+/// One round of merges: each of `pieces` merged into one part, a piece whose reply is unusable
+/// asked once more. `None` when that fails too: what it holds is kept as it is, never cut.
+fn merged_pieces(
+    asker: &mut Asker<'_>,
+    pieces: &[String],
+    task: &str,
+    terms: &[String],
+) -> Result<Option<Vec<SummaryReply>>, SummaryError> {
+    let mut merged = Vec::new();
+    for piece in pieces {
+        let part = match ask_part(asker, task, piece, terms) {
+            Err(error) if error.is_about_the_reply() => ask_part(asker, task, piece, terms),
+            first => first,
+        };
+        match part {
+            Ok(part) => merged.push(part),
+            Err(error) if error.is_about_the_reply() => return Ok(None),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(Some(merged))
+}
+
+/// `parts` as one summary, each part's topics, points and decisions after the one before. It has
+/// no gist: none of theirs is the whole meeting's.
+fn one_after_another(parts: Vec<SummaryReply>) -> SummaryReply {
+    let headlines: Vec<String> = parts
+        .iter()
+        .filter_map(|part| part.headline.as_ref())
+        .map(|headline| {
+            let (text, _) = grounding::cited(headline);
+            format!("{}.", text.trim_end_matches('.'))
+        })
+        .collect();
+    let mut whole = SummaryReply {
+        headline: (!headlines.is_empty()).then(|| headlines.join(" ")),
+        ..SummaryReply::default()
+    };
+    for part in parts {
+        whole.topics.extend(part.topics);
+        whole.points.extend(part.points);
+        whole.decisions.extend(part.decisions);
+    }
+    whole.decisions = each_once(whole.decisions.into_iter());
+    whole
 }
 
 /// The summary a reply makes, with `action_items` read from its lines.
@@ -1196,9 +1299,10 @@ pub fn grounded(part: SummaryReply, said: &[Line], speakers: &[String]) -> Summa
         if action
             && !times.is_empty()
             && let Some((who, task)) = text.split_once(": ")
-            && known(who)
+            && let who = whole_name(who.to_owned(), speakers)
+            && known(&who)
         {
-            text = match grounding::owner_said(who, &near, &times) {
+            text = match grounding::owner_said(&who, &near, &times) {
                 Some(owner) => format!("{owner}: {task}"),
                 None => task.to_owned(),
             };
@@ -1275,30 +1379,22 @@ fn summarize_pieces(
     pieces: &[String],
     task: &str,
     terms: &[String],
-    carry: bool,
     missing: &mut usize,
 ) -> Result<Vec<SummaryReply>, SummaryError> {
-    let ask = |asker: &mut Asker<'_>, task: &str, piece: &str| {
-        let reply = asker.ask(&prompt(task, piece, terms, SUMMARY_TOKENS))?;
-        parse(&reply).ok_or(SummaryError::Unreadable)
-    };
     let mut parts: Vec<SummaryReply> = Vec::new();
     let mut first_error = None;
     for (index, piece) in pieces.iter().enumerate() {
-        let task = match carry
-            .then(|| earlier(&parts, index, pieces.len()))
-            .flatten()
-        {
+        let task = match earlier(&parts, index, pieces.len()) {
             Some(earlier) => format!("{task}\n\n{earlier}"),
             None => task.to_owned(),
         };
         let task = task.as_str();
-        match ask(asker, task, piece) {
+        match ask_part(asker, task, piece, terms) {
             Ok(part) => parts.push(part),
             Err(error) if error.is_about_the_reply() => {
                 let halves = chunks(piece, character_count(piece).div_ceil(2).max(1));
                 for half in &halves {
-                    match ask(asker, task, half) {
+                    match ask_part(asker, task, half, terms) {
                         Ok(part) => parts.push(part),
                         Err(error) if error.is_about_the_reply() => {
                             *missing += 1;
@@ -1315,6 +1411,17 @@ fn summarize_pieces(
         return Err(first_error.unwrap_or(SummaryError::Unreadable));
     }
     Ok(parts)
+}
+
+/// The summary of `piece` as `task` asks for it.
+fn ask_part(
+    asker: &mut Asker<'_>,
+    task: &str,
+    piece: &str,
+    terms: &[String],
+) -> Result<SummaryReply, SummaryError> {
+    let reply = asker.ask(&prompt(task, piece, terms, SUMMARY_TOKENS))?;
+    parse(&reply).ok_or(SummaryError::Unreadable)
 }
 
 /// What a part of a long meeting is told of the parts written up before it: their topic
@@ -2400,7 +2507,12 @@ mod tests {
             shown,
             [
                 (Some("You"), "Send the deck", Some("2026-11-06"), false),
-                (Some("Speaker 1"), "Build the bookshelf", None, false),
+                (
+                    Some("Speaker 1"),
+                    "Build the bookshelf (after the party)",
+                    None,
+                    false
+                ),
             ]
         );
     }
@@ -2812,19 +2924,104 @@ mod tests {
         assert_eq!(lines(&summary.action_items), tasks);
     }
 
-    /// A merge that gives back as many parts as it was given fails the summary, rather than
-    /// asking forever.
+    /// Parts too wordy to merge are kept one after the other, rather than lost.
     #[test]
-    fn a_merge_that_does_not_shrink_fails_the_summary() {
+    fn a_merge_that_does_not_shrink_keeps_the_parts() {
         let long_point = "a point that runs on ".repeat(CHUNK_LIMIT / 20);
         let (write_up, run) =
             long_write_up(&mut |_| Ok(format!("SUMMARY:\n- {long_point}\nACTION ITEMS:\n- none")));
-        assert_eq!(write_up.summary, None);
-        assert_eq!(run.outcome, Outcome::Failed);
+        assert!(write_up.summary.unwrap().points.len() > 1);
+        assert_eq!(run.outcome, Outcome::Ran);
+        assert!(run.note.unwrap().contains(PARTS_APART));
+    }
+
+    /// A merge cut off once is asked again whole; cut off twice, the parts' topics, decisions and
+    /// tasks are all kept.
+    #[test]
+    fn a_merge_cut_off_is_asked_again_and_then_the_parts_are_kept() {
+        for cut_off in [1, 2] {
+            let (mut merges, mut part) = (0, 0);
+            let (write_up, run) = long_write_up(&mut |p| {
+                if p.system.contains(meeting::COMBINE) {
+                    merges += 1;
+                    if merges <= cut_off {
+                        return Err(SummaryError::CutOff);
+                    }
+                    return Ok("HEADLINE:\nAll\nTOPICS:\n## Merged\n- Done".into());
+                }
+                if p.system.contains(meeting::SUMMARY) {
+                    part += 1;
+                    return Ok(format!(
+                        "HEADLINE:\nHead {part}\nTOPICS:\n## Topic {part}\n- Point\nDECISIONS:\n- Go\nACTION ITEMS:\n- You: Task {part}"
+                    ));
+                }
+                Ok("Shipping".into())
+            });
+            assert_eq!(merges, 2);
+            assert!(part >= 2);
+            let summary = write_up.summary.unwrap();
+            assert_eq!(summary.action_items.len(), part);
+            if cut_off == 1 {
+                assert_eq!(summary.topics.len(), 1);
+                assert_eq!(run.note, None);
+            } else {
+                assert_eq!(summary.topics.len(), part);
+                assert_eq!(summary.decisions, ["Go"]);
+                assert!(summary.headline.unwrap().starts_with("Head 1. Head 2."));
+                assert_eq!(run.note.as_deref(), Some(PARTS_APART));
+            }
+        }
+    }
+
+    /// A task given to the wrong person is given to the one who said it, by first name too.
+    #[test]
+    fn a_wrong_owner_named_by_first_name_is_corrected() {
+        let speakers = ["Meera Nair".to_owned(), "Arjun Rao".to_owned()];
+        let owner = |text: &str| {
+            let said = [Line {
+                at: 750,
+                speaker: "Meera Nair".into(),
+                text: text.into(),
+            }];
+            let part = SummaryReply {
+                action_items: vec!["Arjun: Send the deck [12:30]".into()],
+                ..SummaryReply::default()
+            };
+            let part = grounded(part, &said, &speakers);
+            tasks::read_item(&part.action_items[0], &speakers, None).owner
+        };
+        assert_eq!(owner("I will send the deck").as_deref(), Some("Meera Nair"));
         assert_eq!(
-            run.note.as_deref(),
-            Some(SummaryError::TooLong.to_string().as_str())
+            owner("Arjun will send the deck").as_deref(),
+            Some("Arjun Rao")
         );
+    }
+
+    #[test]
+    fn a_first_name_two_speakers_share_names_neither() {
+        let speakers = ["Amit Shah".to_owned(), "Amit Rao".to_owned()];
+        let (owner, text) = owner_and_task("Amit: Send the deck", &speakers);
+        assert_eq!((owner, text.as_str()), (None, "Amit: Send the deck"));
+        let speakers = ["Amit Shah".to_owned(), "Amit".to_owned()];
+        let (owner, _) = owner_and_task("Amit: Send the deck", &speakers);
+        assert_eq!(owner.as_deref(), Some("Amit"));
+    }
+
+    #[test]
+    fn headings_written_a_little_differently_still_start_their_section() {
+        for heading in [
+            "ACTION ITEMS (2):",
+            "## Action items for the team",
+            "ACTIONS:",
+        ] {
+            let read = parse(&format!(
+                "TOPICS:\n## Action plan for Pune\n- One\nKEY DECISIONS:\n- Go\n{heading}\n- You: Send it"
+            ))
+            .unwrap();
+            assert_eq!(read.topics[0].title, "Action plan for Pune");
+            assert_eq!(read.decisions, ["Go"], "{heading}");
+            assert_eq!(read.action_items, ["You: Send it"], "{heading}");
+        }
     }
 
     /// An error about the model, not the reply, still fails the summary at once.

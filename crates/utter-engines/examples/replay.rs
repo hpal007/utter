@@ -71,11 +71,12 @@ fn main() -> ExitCode {
         };
         let started = Instant::now();
         let mut stream = recognizer.start(&language, &scripts, &hotwords);
-        for piece in lead.chunks(320).chain(samples.chunks(320)) {
+        let fed = [&lead[..], &samples[..]].concat();
+        for piece in fed.chunks(320) {
             recognizer.accept(&mut stream, piece);
         }
         let ending = Instant::now();
-        let text = recognizer.finish(stream, false).text;
+        let text = recognizer.finish(stream, &fed, false).text;
         ends.push(ending.elapsed().as_secs_f64());
         decode += started.elapsed().as_secs_f64();
         audio += samples.len() as f64 / 16_000.0;

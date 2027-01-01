@@ -8,6 +8,9 @@ export interface Page {
   /** Its name on the tab bar and over its keys. */
   readonly title: string;
   readonly root: HTMLElement;
+  /** Settles once what the page shows is read, the first time only: until then the page before
+   * it stays, so it never says it is empty when it is not. */
+  firstRead?(): Promise<unknown> | null;
   /** Shown now, the first time or again. */
   shown(): void;
   /** Another page shown in its place. */

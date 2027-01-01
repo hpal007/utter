@@ -50,8 +50,8 @@ fn theme(appearance: Appearance) -> Option<tauri::Theme> {
     }
 }
 
-/// Puts the app's theme in line with the settings, tells every window the look and moves the circle
-/// to its place: from Settings, `utter config set` or a hand edit of settings.toml alike. Also called
+/// Puts the app's theme in line with the settings and tells every window the
+/// look: from Settings, `utter config set` or a hand edit of settings.toml alike. Also called
 /// once at launch.
 pub fn settings_changed(app: &AppHandle, settings: &Settings) {
     app.set_theme(theme(settings.appearance));
@@ -61,7 +61,6 @@ pub fn settings_changed(app: &AppHandle, settings: &Settings) {
     if let Err(error) = look.emit(app) {
         tracing::warn!(%error, "the look not sent");
     }
-    circle::settings_changed(app);
 }
 
 /// Whether a dictation goes on: recording or being written.

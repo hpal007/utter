@@ -219,13 +219,10 @@ describe("the start delay", () => {
 });
 
 describe("the Appearance group", () => {
-  it("has the Theme row, and the overlay's position ends General's last group", () => {
+  it("has the Theme row", () => {
     const groups = shownGroups(new Map());
     const rows = groups.flatMap((group) => group.rows);
     expect(rows.some((row) => row.key === "appearance" && row.label === "Theme")).toBe(true);
-    const general = groups.find((group) => group.title === "Overlay")?.rows.map((row) => row.label) ?? [];
-    expect(general.at(-1)).toBe("Overlay position");
-    expect(general).not.toContain("Overlay screen");
   });
 });
 
@@ -252,7 +249,7 @@ describe("the note pop-up key", () => {
     const labels = (title: string) => groups.find((group) => group.title === title)?.rows.map((row) => row.label) ?? [];
     const keys = labels("Keys");
     expect(keys[keys.indexOf("Press to dictate") + 1]).toBe("Note pop-up key");
-    for (const general of ["Startup", "Storage", "Overlay"]) expect(labels(general)).not.toContain("Note pop-up key");
+    for (const general of ["Startup", "Storage"]) expect(labels(general)).not.toContain("Note pop-up key");
   });
 });
 

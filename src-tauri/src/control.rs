@@ -189,6 +189,10 @@ pub(crate) fn answer(app: &AppHandle, command: Command, progress: &mut Progress<
         Command::ModelsCloud => to_answer(cloud_models(&store.get())),
         Command::ModelsSuggest => Reply::done(crate::suggest::suggestion(app)).into(),
         Command::KeysCapture => to_answer(capture_keys(app, progress)),
+        Command::KeysCaptureStop => {
+            app.state::<Arc<HotkeyService>>().stop_capture(false);
+            Reply::done(()).into()
+        }
         Command::MeetingLive { levels } => {
             let meetings = app.state::<Arc<crate::meeting::Meetings>>();
             let now = || meetings.live().map(|live| (live.you, live.them));
@@ -228,8 +232,8 @@ pub(crate) fn answer(app: &AppHandle, command: Command, progress: &mut Progress<
         Command::CalendarAccounts => Reply::done(calendar_accounts()).into(),
         Command::CalendarConnect { provider } => to_answer(calendar_connect(&provider)),
         Command::CalendarDisconnect { provider } => to_answer(calendar_disconnect(&provider)),
-        Command::AgentsConnect => {
-            to_answer(crate::setup_actions::connect_agents().map(Reply::done))
+        Command::AgentsConnect { name } => {
+            to_answer(crate::setup_actions::connect_agent(&name).map(Reply::done))
         }
         Command::AgentsDisconnect { name } => {
             to_answer(crate::setup_actions::disconnect_agent(&name).map(Reply::done))
@@ -340,6 +344,7 @@ pub(crate) fn answer(app: &AppHandle, command: Command, progress: &mut Progress<
             drop(changing);
             match replaced {
                 Ok(saved) => {
+                    store.reread_with(&reading.problems);
                     apply_side_effects(app, &old, &saved);
                     let problems: Vec<String> = reading
                         .problems
@@ -1216,10 +1221,9 @@ fn cloud_check(settings: &Settings) -> Check {
         ),
         Ok(None) => check(false, format!("{provider}: no API key")).hinted(set_key),
         Ok(Some(key)) => {
-            let url = format!("{address}/models");
             let client = utter_engines::cleanup::cloud_client();
-            match utter_engines::cleanup::list_models(&client, &url, &key) {
-                Ok(_) => check(
+            match utter_engines::cleanup::check_key(&client, &address, &key) {
+                Ok(()) => check(
                     true,
                     format!("cloud, {provider} answers with the stored key"),
                 ),
@@ -1341,8 +1345,7 @@ fn key_set(settings: &Settings, provider: &str, key: &str) -> Result<Reply, Stri
     if key.is_empty() {
         return Err("no key given".into());
     }
-    let url = format!("{address}/models");
-    utter_engines::cleanup::list_models(&utter_engines::cleanup::cloud_client(), &url, key)
+    utter_engines::cleanup::check_key(&utter_engines::cleanup::cloud_client(), &address, key)
         .map_err(|error| match refused_key(&error) {
             Some(why) => format!("{provider} refused the key ({why}); check it and the address"),
             None => format!("{provider} could not check the key: {error}"),
@@ -1425,6 +1428,7 @@ fn reload_if_edited(app: &AppHandle) {
     let Some(reading) = store.reread_if_changed() else {
         return;
     };
+    store.reread_with(&reading.problems);
     let old = store.get();
     let Ok((checked, refused)) = validate(&old, reading.keeping_unread(&old), OnInvalid::KeepOld)
     else {

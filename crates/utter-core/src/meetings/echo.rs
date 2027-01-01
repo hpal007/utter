@@ -4,7 +4,7 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::slicing::SAMPLE_RATE;
+use super::slicing::{SAMPLE_RATE, Sample};
 use super::transcript::TranscribedTurn;
 use crate::dictionary::word_correction::levenshtein;
 
@@ -36,13 +36,13 @@ struct Word<'a> {
 }
 
 /// `you` without the runs of at least [`MIN_RUN`] words that repeat `them`'s words starting at
-/// most [`MAX_ECHO_DELAY`] after theirs and before they finish them; with the two halves' samples (16 kHz,
+/// most [`MAX_ECHO_DELAY`] after theirs and before they finish them; with the two halves' samples (16 kHz, 16-bit,
 /// mic then far side), a run where your microphone is within [`YOU_SPEAKING_DB`] of the far side is
 /// kept as you speaking. A turn left with no words is dropped.
 pub fn without_echo(
     you: &[TranscribedTurn],
     them: &[TranscribedTurn],
-    halves: Option<(&[f32], &[f32])>,
+    halves: Option<(&[i16], &[i16])>,
 ) -> WithoutEcho {
     let far: Vec<Word> = them.iter().flat_map(words).collect();
     let mut by_time: Vec<usize> = (0..far.len()).collect();
@@ -102,7 +102,7 @@ fn echo_run(
     i: usize,
     far: &[Word],
     by_time: &[usize],
-    halves: Option<(&[f32], &[f32])>,
+    halves: Option<(&[i16], &[i16])>,
 ) -> Option<usize> {
     let first = &mine[i];
     if first.key.is_empty() {
@@ -215,12 +215,12 @@ fn key(word: &str) -> Vec<char> {
 
 /// Your microphone's level over `start..end` against the far side's over the same span reaching
 /// [`DELAY_REACH`] earlier, in dB.
-pub fn mic_over_far_db(mic: &[f32], far: &[f32], start: f64, end: f64) -> f64 {
+pub fn mic_over_far_db(mic: &[i16], far: &[i16], start: f64, end: f64) -> f64 {
     level_db(mic, start, end) - level_db(far, start - DELAY_REACH, end)
 }
 
 /// The mean power of `samples` over `start..end` seconds, in dB; silence is -120.
-fn level_db(samples: &[f32], start: f64, end: f64) -> f64 {
+fn level_db(samples: &[i16], start: f64, end: f64) -> f64 {
     let at = |t: f64| ((t.max(0.0) * SAMPLE_RATE) as usize).min(samples.len());
     let from = at(start);
     let part = &samples[from..at(end).max(from)];
@@ -229,7 +229,7 @@ fn level_db(samples: &[f32], start: f64, end: f64) -> f64 {
     }
     let power = part
         .iter()
-        .map(|s| f64::from(*s) * f64::from(*s))
+        .map(|s| f64::from(s.value()).powi(2))
         .sum::<f64>()
         / part.len() as f64;
     10.0 * (power + 1e-12).log10()
@@ -384,21 +384,21 @@ mod tests {
     #[test]
     fn a_loud_microphone_is_you_speaking_with_them() {
         // Both read the same line together: the text matches, but your microphone is loud.
-        let mic = vec![0.2f32; 16_000 * 20];
-        let far = vec![0.25f32; 16_000 * 20];
+        let mic = vec![6_554i16; 16_000 * 20];
+        let far = vec![8_192i16; 16_000 * 20];
         let turns_you = [you(10.2, 12.2, "we the people of India")];
         let turns_them = [them(10.0, 12.0, "We the people of India")];
         let loud = without_echo(&turns_you, &turns_them, Some((&mic, &far)));
         assert_eq!(loud.dropped, 0);
-        let leak = vec![0.01f32; 16_000 * 20];
+        let leak = vec![328i16; 16_000 * 20];
         let quiet = without_echo(&turns_you, &turns_them, Some((&leak, &far)));
         assert_eq!(quiet.dropped, 5);
     }
 
     #[test]
     fn the_level_compares_the_mic_with_the_far_side_just_before() {
-        let mic = vec![0.1f32; 16_000];
-        let far = vec![1.0f32; 16_000];
+        let mic = vec![3_276i16; 16_000];
+        let far = vec![32_760i16; 16_000];
         assert!((mic_over_far_db(&mic, &far, 0.5, 0.8) + 20.0).abs() < 1e-6);
         assert_eq!(level_db(&mic, 2.0, 3.0), -120.0);
         // An end before the start is an empty span, not a panic.

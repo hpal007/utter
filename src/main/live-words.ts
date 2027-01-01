@@ -127,6 +127,12 @@ export class LiveWords {
     this.run();
   }
 
+  /** Goes on after rows of the transcript changed in place. */
+  goOn() {
+    for (const [key, run] of this.runs) this.paint(key, run);
+    this.run();
+  }
+
   /** Whether the page has only just opened, and what was said before is still coming in. */
   private opening(now = performance.now()): boolean {
     return now - this.openedAt < CATCH_UP_MS;

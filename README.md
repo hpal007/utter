@@ -261,8 +261,7 @@ Optional:
   With TinyASR-Utter and English only, it opens to show your words as you speak.
   Messages and questions come in a banner at the top right. A recording meeting
   shows as the same circle, with its time under the bars; click it for the live
-  transcript, or drag it anywhere and it stays where you drop it, and Settings
-  puts it back.
+  transcript, or drag it out of the way until that meeting ends.
 - Meetings: `meeting_model` picks their speech model; start recording from
   the banner's offer, the menu bar, the window's Meetings tab or
   `utter meeting start`. Meetings follows the call live and shows the write-up

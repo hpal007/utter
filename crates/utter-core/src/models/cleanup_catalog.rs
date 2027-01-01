@@ -202,11 +202,18 @@ pub enum Prompt {
     UtterV4,
     /// [`CleanupProfile::UtterV4Rules`]: the v4-rules rulebook and the bare transcript.
     UtterV4Rules,
+    /// [`CleanupProfile::UtterV6Rules`]: the v6 rulebook and the bare transcript.
+    UtterV6Rules,
 }
 
 impl Prompt {
     /// Every prompt, in the order Settings offers them.
-    pub const ALL: [Prompt; 3] = [Prompt::Utter, Prompt::UtterV4, Prompt::UtterV4Rules];
+    pub const ALL: [Prompt; 4] = [
+        Prompt::Utter,
+        Prompt::UtterV4,
+        Prompt::UtterV4Rules,
+        Prompt::UtterV6Rules,
+    ];
 
     /// Its name in settings.toml and `models.json`.
     pub fn name(self) -> &'static str {
@@ -214,6 +221,7 @@ impl Prompt {
             Prompt::Utter => "utter",
             Prompt::UtterV4 => "utter-v4",
             Prompt::UtterV4Rules => "utter-v4-rules",
+            Prompt::UtterV6Rules => "utter-v6-rules",
         }
     }
 
@@ -223,6 +231,7 @@ impl Prompt {
             Prompt::Utter => "Utter",
             Prompt::UtterV4 => "Utter v4",
             Prompt::UtterV4Rules => "Utter v4 rules",
+            Prompt::UtterV6Rules => "Utter v6 rules",
         }
     }
 
@@ -232,6 +241,7 @@ impl Prompt {
             Prompt::Utter => "The training prompt and the bare transcript.",
             Prompt::UtterV4 => "The one-line prompt and the bare transcript.",
             Prompt::UtterV4Rules => "The v4-rules rulebook and the bare transcript.",
+            Prompt::UtterV6Rules => "The v6 rulebook and the bare transcript.",
         }
     }
 
@@ -245,6 +255,7 @@ impl Prompt {
             Prompt::Utter => CleanupProfile::Utter,
             Prompt::UtterV4 => CleanupProfile::UtterV4,
             Prompt::UtterV4Rules => CleanupProfile::UtterV4Rules,
+            Prompt::UtterV6Rules => CleanupProfile::UtterV6Rules,
         }
     }
 }

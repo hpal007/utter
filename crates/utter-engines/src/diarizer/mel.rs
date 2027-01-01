@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use utter_core::meetings::slicing::Sample;
+
 use realfft::num_complex::Complex;
 use realfft::{RealFftPlanner, RealToComplex};
 
@@ -64,16 +66,16 @@ impl Mel {
     }
 
     /// Features of frames `first..end` of `samples`, `[(end - first) * MELS]`.
-    pub fn features(&self, samples: &[f32], first: usize, end: usize) -> Vec<f32> {
+    pub fn features<S: Sample>(&self, samples: &[S], first: usize, end: usize) -> Vec<f32> {
         let len = samples.len();
         // The pre-emphasised sample `j`, zero outside the audio.
         let emphasised = |j: isize| -> f32 {
             if j < 0 || j as usize >= len {
                 0.0
             } else if j == 0 {
-                samples[0]
+                samples[0].value()
             } else {
-                samples[j as usize] - PREEMPHASIS * samples[j as usize - 1]
+                samples[j as usize].value() - PREEMPHASIS * samples[j as usize - 1].value()
             }
         };
         let mut input = self.fft.make_input_vec();

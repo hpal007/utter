@@ -304,7 +304,7 @@ fn as_rescheduled(event: NotesEvent, now_ms: i64) -> NotesEvent {
     let Some((identifier, _)) = event.id.rsplit_once('@') else {
         return event;
     };
-    let found = crate::calendar::events(now_ms - EARLY_MS, now_ms + 7 * 86_400_000);
+    let found = crate::calendar::known_events(now_ms - EARLY_MS, now_ms + 7 * 86_400_000);
     nearest_occurrence(
         event.clone(),
         identifier,
@@ -420,6 +420,9 @@ impl Meetings {
         if let Some(active) = lock(&self.active).as_mut() {
             active.paused = None;
         }
+        if let Some(calls) = self.calls() {
+            calls.sleeping();
+        }
         let (done, stopped) = std::sync::mpsc::channel();
         let meetings = Arc::clone(self);
         let spawned = std::thread::Builder::new()
@@ -444,8 +447,17 @@ impl Meetings {
         }
     }
 
+    /// The call detector, once the app keeps it.
+    fn calls(&self) -> Option<Arc<Calls>> {
+        let calls = tauri::Manager::try_state::<Arc<Calls>>(self.app.get()?)?;
+        Some(Arc::clone(&calls))
+    }
+
     /// Called as the computer wakes: shows once what its sleep did to a meeting.
     pub fn woke(&self) {
+        if let Some(calls) = self.calls() {
+            calls.woke();
+        }
         let Some(detail) = lock(&self.sleep_notice).take() else {
             return;
         };
@@ -761,6 +773,11 @@ impl Meetings {
         lock(&self.active).as_ref().map(|a| a.record.id.clone())
     }
 
+    /// Whether the meeting `id` is recording now, or one is stopping and its record not yet written.
+    pub fn records_or_stops(&self, id: &str) -> bool {
+        self.recording_id().as_deref() == Some(id) || self.stopping.load(Ordering::SeqCst)
+    }
+
     /// Whether a meeting is recording; cheap, unlike [`Self::status`], which checks the
     /// speech-detection model's file.
     pub fn is_recording(&self) -> bool {
@@ -861,7 +878,7 @@ impl Meetings {
             tracing::error!(%error, "the meeting did not start");
             Refused::from(error)
         })?;
-        // The calendar event it is recorded in, read once the recording runs: the invitees, to
+        // The calendar event it is recorded in, looked up once the recording runs: the invitees, to
         // name its speakers, and its title for a meeting with no name of its own.
         if let Some(event) =
             crate::calendar::recorded_in(now * 1000, named.as_ref().map(|e| e.id.as_str()))
@@ -1490,8 +1507,12 @@ pub fn start(app: &AppHandle, title: Option<String>) -> Result<MeetingStatus, Re
     let call = calls.current();
     let name = call.as_ref().map(|call| call.name.clone());
     app.state::<Arc<Meetings>>().start(name, title)?;
-    calls.recording_started(call.as_ref());
+    let call_over = calls.recording_started(call.as_ref());
     crate::overlay::withdraw_refusal(app);
+    if call_over {
+        tracing::info!("the call ended as its recording started");
+        return stop(app).map_err(Refused::for_now);
+    }
     Ok(status(app))
 }
 

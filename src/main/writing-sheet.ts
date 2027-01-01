@@ -5,6 +5,7 @@
  */
 import { el, icon } from "./el";
 import { focusBack, keepTab } from "./focus";
+import { leave } from "./motion";
 import "./writing.css";
 
 /** One field of the sheet: its label, what it holds now, and whether it takes several lines. */
@@ -35,7 +36,7 @@ function show(dialog: HTMLElement, first: HTMLElement, keeps: () => boolean = ()
   const back = el("div", { class: "writing-back" }, dialog);
   const giveBack = focusBack();
   const close = () => {
-    back.remove();
+    leave(back, () => back.remove());
     if (open === close) open = null;
     giveBack();
   };
@@ -66,8 +67,8 @@ export function editSheet(title: string, fields: Field[], saveLabel: string, sav
     return input;
   });
   const problem = el("p", { class: "writing-problem", role: "alert" });
-  const cancel = el("button", { type: "button", class: "writing-cancel" }, "Cancel");
-  const go = el("button", { type: "submit", class: "writing-go" }, saveLabel);
+  const cancel = el("button", { type: "button", class: "btn" }, "Cancel");
+  const go = el("button", { type: "submit", class: "btn main" }, saveLabel);
   const shut = el("button", { type: "button", class: "writing-close", "aria-label": "Close" }, icon([CROSS]));
   const form = el(
     "form",
@@ -107,8 +108,8 @@ export function editSheet(title: string, fields: Field[], saveLabel: string, sav
 /** Asks before deleting: `title`, what happens, Cancel and Delete, Cancel focused. */
 export function confirmSheet(title: string, what: string, remove: () => Outcome) {
   const problem = el("p", { class: "writing-problem", role: "alert" });
-  const cancel = el("button", { type: "button", class: "writing-cancel" }, "Cancel");
-  const go = el("button", { type: "button", class: "writing-go" }, "Delete");
+  const cancel = el("button", { type: "button", class: "btn" }, "Cancel");
+  const go = el("button", { type: "button", class: "btn main" }, "Delete");
   const dialog = el(
     "div",
     { class: "writing-confirm", role: "alertdialog", "aria-modal": "true", "aria-label": title },
@@ -141,8 +142,8 @@ export function pickSheet(title: string, what: string, options: string[], add: (
     return box;
   });
   const problem = el("p", { class: "writing-problem", role: "alert" });
-  const cancel = el("button", { type: "button", class: "writing-cancel" }, "Cancel");
-  const go = el("button", { type: "submit", class: "writing-go" });
+  const cancel = el("button", { type: "button", class: "btn" }, "Cancel");
+  const go = el("button", { type: "submit", class: "btn main" });
   const shut = el("button", { type: "button", class: "writing-close", "aria-label": "Close" }, icon([CROSS]));
   const chosen = () => options.filter((_, index) => boxes[index].checked);
   const count = () => {

@@ -145,7 +145,9 @@ the requests about History, the dictionary, meetings and the stats `utter debug`
   Outside a bundle (a dev build in `target/`) `utter start` says to open the
   app; everything else works. On Windows it starts the `utter-app.exe` next to it.
 - The single-instance plugin turns a second launch into the window opening in
-  the running copy.
+  the running copy. Its socket on macOS is in `/tmp`, shared by every user of the
+  computer, so the app also holds a lock on `running.lock` in the user's own data
+  folder (`one_copy.rs`), and a copy that cannot take it ends before it opens a file.
 
 ### The link between `utter` and the process
 
@@ -183,7 +185,7 @@ The requests, by area (`utter_common::protocol::Command`):
 
 | Area | Requests |
 |---|---|
-| The app | `status`, `stop`, `hello`, `config.set`, `config.get` (every setting, each shortcut as the key in effect, for the window), `config.choices` (what each takes and its default, for the window), `config.replace`, `login.status`, `login.set`, `update.status` and `update.open` (the newer release and its page, for the window), `claude.login` (Terminal, or a console window on Windows, opened on `claude auth login`, for summaries on the Claude plan once its sign-in expired), `window.open {page}` (the window on a page, or the debug window; a page it does not have is refused), `agents.list`, `agents.connect` (Claude Code and Claude Desktop through `utter mcp`) |
+| The app | `status`, `stop`, `hello`, `config.set`, `config.get` (every setting, each shortcut as the key in effect, for the window), `config.choices` (what each takes and its default, for the window), `config.replace`, `login.status`, `login.set`, `update.status` and `update.open` (the newer release and its page, for the window), `claude.login` (Terminal, or a console window on Windows, opened on `claude auth login`, for summaries on the Claude plan once its sign-in expired), `window.open {page}` (the window on a page, or the debug window; a page it does not have is refused), `agents.list`, `agents.connect {name}` (Claude Code or Claude Desktop through `utter mcp`) |
 | Day notes | `note.get {date?}` and `note.add {text, date?}` (`today`, `yesterday` or `YYYY-MM-DD`; today when none; a `DayNote {date, today, text}`), `note.set {date, text, was}` (the whole note, typed over it as it `was`: a line added since is kept under it; empty deletes its file), `note.open` (the pop-up on today's note) |
 | Settings | `mics`, `keys.capture`, `models.list`, `models.pull` (progress `{done_mb,total_mb}` every 250 ms; `utter` going away cancels it, keeping the partial file to resume; with `onboarding` it goes on and the model is put in use once it is in), `models.stop {id}` (Settings' Stop: ends that pull and deletes what it downloaded), `models.rm`, `models.cloud`, `models.suggest` (the speech model to start with, `{id,label,why}`, and the recommended cleanup model's id, `cleanup`), `doctor {open, only}` (`only`: that check's permission alone), `key.set`, `key.rm`, `key.status` (whether one is saved; never the key), `calendar.accounts`, `calendar.connect {provider}` and `calendar.disconnect {provider}` (Windows: Google Calendar and Outlook signed in to in the browser, answered once it comes back; disconnect also stops a sign-in waiting) |
 | History | `history.list`, `show`, `rm`, `clear`, `export`, `retry`, `clean_again`, `audio`, `copy` |
@@ -287,10 +289,7 @@ lines (`<time>  <LEVEL> <target>: <message> <key>=<value>…`, `logs.ts`).
 - A file that does not read is copied aside whole and never written over. The process is the only program
   that writes it: `config set` goes through the socket; `config edit`
   validates and then asks the process to reload.
-- Keys and enum values are snake_case (`cleanup_engine = "local"`). Dragging
-  a meeting's circle sets `overlay_place = { x = 100, y = 960 }`: where it floats, in
-  thousandths of the screen across and down to its edge nearest the screen's
-  edge; empty puts it back at the bottom middle. A new file lists only
+- Keys and enum values are snake_case (`cleanup_engine = "local"`). A new file lists only
   settings changed from their defaults, under a short header; `utter config
   get` lists them all. A write changes only the values that differ and keeps
   comments, order and unknown keys. Settings the app no longer has

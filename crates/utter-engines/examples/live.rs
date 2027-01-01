@@ -211,7 +211,7 @@ fn dictation(recognizer: &Recognizer, clip: &[f32]) -> String {
     for piece in clip.chunks(DICTATION_PIECE) {
         recognizer.accept(&mut stream, piece);
     }
-    recognizer.finish(stream, false).text
+    recognizer.finish(stream, clip, false).text
 }
 
 /// A 16 kHz mono half or dictation, 16-bit or float.

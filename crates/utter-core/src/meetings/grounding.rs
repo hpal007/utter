@@ -132,10 +132,22 @@ pub fn copied_from_prompt(item: &str, lines: &[&Line]) -> bool {
 /// those had more than one speaker, or none.
 pub fn owner_said(owner: &str, near: &[&Line], times: &[u32]) -> Option<String> {
     let lowered = owner.to_lowercase();
+    // Named by the whole name or the first: "Arjun will send it" names Arjun Rao.
+    let first = lowered
+        .split_once(' ')
+        .map(|(first, _)| first)
+        .filter(|first| *first != "speaker");
     let spoke = near.iter().any(|line| line.speaker == owner);
     let named = near
         .iter()
-        .any(|line| line.text.to_lowercase().contains(&lowered));
+        .map(|line| line.text.to_lowercase())
+        .any(|text| {
+            text.contains(&lowered)
+                || first.is_some_and(|first| {
+                    text.split(|c: char| !c.is_alphanumeric())
+                        .any(|word| word == first)
+                })
+        });
     if spoke || named {
         return Some(owner.to_owned());
     }

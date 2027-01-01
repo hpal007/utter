@@ -3,6 +3,7 @@
 //! the stage is done, and at quit.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use utter_engines::qwen_words;
@@ -15,6 +16,8 @@ pub struct WordsHelper {
     pid_file: PathBuf,
     binary: PathBuf,
     client: reqwest::blocking::Client,
+    /// Utter is quitting: the helper is not started again.
+    exiting: AtomicBool,
 }
 
 impl WordsHelper {
@@ -34,6 +37,7 @@ impl WordsHelper {
             pid_file,
             binary,
             client: cleanup::client(),
+            exiting: AtomicBool::new(false),
         })
     }
 
@@ -62,6 +66,21 @@ impl WordsHelper {
         context: Option<&str>,
     ) -> Result<String, String> {
         qwen_words::read(&self.client, port, samples, context)
+    }
+
+    /// The helper stopped and started afresh, after a read that failed.
+    pub fn restart(&self, models_dir: &Path) -> Result<u16, String> {
+        if self.exiting.load(Ordering::SeqCst) {
+            return Err("Utter is quitting.".into());
+        }
+        self.stop();
+        self.start(models_dir)
+    }
+
+    /// Stops the helper for good, as Utter quits.
+    pub fn quit(&self) {
+        self.exiting.store(true, Ordering::SeqCst);
+        self.stop();
     }
 
     /// Stops the helper, without waiting for a read under way.

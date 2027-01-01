@@ -57,6 +57,8 @@ export interface WriteupParts {
   swapNotes: () => void;
   copySummary: () => void;
   again: () => void;
+  /** Whether a transcription asked for again is still running. */
+  redoing: boolean;
   more: (event: MouseEvent, button: HTMLElement) => void;
   /** Ticks (`done`) or unticks the task at `index` of the write-up. */
   tick: (index: number, done: boolean) => void;
@@ -137,9 +139,9 @@ function heading(writeup: WriteUp, parts: WriteupParts): HTMLElement {
   const title = orUntitled(writeup.title);
   const { when, doing, problems, aside } = headLines(writeup);
   // Delete is kept in a ⋯ menu, off the row of buttons, so it does not look like Play.
-  const more = el("button", { type: "button", class: "head-button head-more", "aria-label": "More", ...tip("More"), "aria-haspopup": "menu" }, icon([MORE]));
+  const more = el("button", { type: "button", class: "btn square", "aria-label": "More", ...tip("More"), "aria-haspopup": "menu" }, icon([MORE]));
   more.addEventListener("click", (event) => parts.more(event, more));
-  const copy = el("button", { type: "button", class: "day-button" }, icon([COPY]), "Copy summary");
+  const copy = el("button", { type: "button", class: "btn main" }, icon([COPY]), "Copy summary");
   copy.addEventListener("click", parts.copySummary);
   return el(
     "header",
@@ -168,7 +170,7 @@ function heading(writeup: WriteUp, parts: WriteupParts): HTMLElement {
 function again(writeup: WriteUp, parts: WriteupParts): Child {
   const why = transcribeAgain(writeup);
   if (why === null) return null;
-  const made = el("button", { type: "button", class: "head-button", disabled: !!why }, "Transcribe again");
+  const made = el("button", { type: "button", class: "btn", disabled: !!why || parts.redoing }, "Transcribe again");
   if (why) setTip(made, why);
   made.addEventListener("click", parts.again);
   return made;
@@ -238,13 +240,13 @@ function tasks(all: Task[], { tick }: WriteupParts): HTMLElement {
   return el(
     "section",
     { class: "tasks" },
-    el("div", { class: "tasks-head" }, el("h3", {}, "Tasks"), done ? el("span", { class: "tasks-done" }, done) : null),
+    el("div", { class: "tasks-head" }, el("h3", {}, "Tasks"), el("span", { class: "tasks-done" }, done)),
     all.length > 0 ? null : el("p", { class: "dim" }, "No tasks came out of this meeting."),
     ...yours.map(({ task, index }) => {
       const row = el(
         "button",
-        { type: "button", class: task.done ? "task done" : "task", role: "checkbox", "aria-checked": task.done ? "true" : "false" },
-        el("span", { class: "task-box", "aria-hidden": "true" }, task.done ? icon([TICK]) : null),
+        { type: "button", class: task.done ? "task done" : "task", role: "checkbox", "aria-checked": task.done ? "true" : "false", "data-task": String(index) },
+        el("span", { class: "task-box", "aria-hidden": "true" }, icon([TICK])),
         el("span", { class: "task-text" }, task.text),
         taskWho(task),
       );
@@ -256,6 +258,16 @@ function tasks(all: Task[], { tick }: WriteupParts): HTMLElement {
       el("div", { class: "task other" }, el("span", { class: "task-bullet", "aria-hidden": "true" }), el("span", { class: "task-text" }, task.text), taskWho(task)),
     ),
   );
+}
+
+/** Shows the task at `index` of the write-up on the page as it now is, in place, so its tick is
+ * drawn or taken off rather than the page drawn anew. */
+export function markTask(root: HTMLElement, all: Task[], index: number) {
+  const row = root.querySelector(`.task[data-task="${index}"]`);
+  row?.classList.toggle("done", all[index].done);
+  row?.setAttribute("aria-checked", all[index].done ? "true" : "false");
+  const count = root.querySelector(".tasks-done");
+  if (count) count.textContent = doneLine(all);
 }
 
 /** A task's gray end text: who does it and the day it is due, if either is known. */

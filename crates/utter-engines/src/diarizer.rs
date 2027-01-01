@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 
+use utter_core::meetings::slicing::Sample;
+
 use ort::environment::Environment;
 use ort::session::Session;
 use ort::session::builder::GraphOptimizationLevel;
@@ -204,7 +206,7 @@ impl Diarizer {
 
     /// Who spoke when in 16 kHz mono `samples`, read as the model streams them: a step of
     /// [`CHUNK`] encoder frames at a time against the speaker cache.
-    pub fn activity(&mut self, samples: &[f32]) -> Result<Activity, DiarizerError> {
+    pub fn activity<S: Sample>(&mut self, samples: &[S]) -> Result<Activity, DiarizerError> {
         self.activity_as_read(samples, &mut |_| true)
     }
 
@@ -212,9 +214,9 @@ impl Diarizer {
     /// as soon as the step is read: they are final, as later steps never change them. Their
     /// frames start where the last step's ended. When `read` answers false, nothing more is
     /// read: [`DiarizerError::Stopped`].
-    pub fn activity_as_read(
+    pub fn activity_as_read<S: Sample>(
         &mut self,
-        samples: &[f32],
+        samples: &[S],
         read: &mut dyn FnMut(&[f32]) -> bool,
     ) -> Result<Activity, DiarizerError> {
         let mel_frames = Mel::frame_count(samples.len());
@@ -287,9 +289,9 @@ impl Diarizer {
     /// encoder frames (of `ceil(mel_frames / 8)`); each depends only on its own eight feature
     /// frames, so blocks give the whole half's result, and a step can start before the rest are
     /// read.
-    fn embed_up_to(
+    fn embed_up_to<S: Sample>(
         &mut self,
-        samples: &[f32],
+        samples: &[S],
         mel_frames: usize,
         embeds: &mut Vec<f32>,
         frames: usize,

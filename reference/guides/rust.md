@@ -134,7 +134,7 @@ is not vendored: check the names with `cargo clippy -- -W help`.
 
 ## Errors
 
-([Book ch. 9](../vendor/rust/rust-book/src/ch09-00-error-handling.md).) Libraries return `thiserror` 2.0.21 enums, one per
+([Book ch. 9](../vendor/rust/rust-book/src/ch09-00-error-handling.md).) Libraries return `thiserror` 2.0.27 enums, one per
 module or job, variants naming the failure (`ModelMissing { id }`), `#[source]` on the cause: what the app does next
 depends on which failure it was. At the app edge an error is the message the person reads: a Tauri command that can
 fail returns `Result<T, String>` ([calling Rust](../vendor/tauri/tauri-docs/src/content/docs/develop/calling-rust.mdx)),

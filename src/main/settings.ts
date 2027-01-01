@@ -64,6 +64,7 @@ import { openModelSheet, pickModelFile } from "./model-sheet";
 import type { Page } from "./page";
 import { pageHead } from "./page-head";
 import { addedDeleteLine, deleteLine, downloadAction, fetchedLine, modelGroups, modelLine, modelStatus, modelsOnDisk, size, type ModelRow } from "./models";
+import { sectionRead } from "./settings-part";
 
 /** Windows, where Accessibility is not asked for. */
 const WINDOWS = navigator.userAgent.includes("Windows");
@@ -137,7 +138,7 @@ export type SectionId = "general" | "dictation" | "writing" | "ai" | "meetings" 
 
 /** The sections in the page's order: Writing, a long list rather than settings, last. */
 const SECTIONS: Section[] = [
-  { id: "general", title: "General", purpose: "Starting Utter, how it looks, what it keeps, and where its overlay sits.", groups: ["Startup", "Updates", "Appearance", "Storage", "Overlay"] },
+  { id: "general", title: "General", purpose: "Starting Utter, how it looks, and what it keeps.", groups: ["Startup", "Updates", "Appearance", "Storage"] },
   {
     id: "dictation",
     title: "Dictation",
@@ -206,12 +207,17 @@ export class Settings {
   private messageOnRow = false;
   /** Whether the Claude plan model is being typed (Other…). */
   private claudeOther = false;
+  /** What was typed there when it was refused, to be mended rather than typed again. */
+  private claudeTyped: string | null = null;
   private asking = false;
   private askAgain = false;
   /** The section being read: the last whose title is scrolled to the page's top. */
   private shown: SectionId = "general";
   /** The section to scroll to once drawn (Settings opened on one), else null. */
   private goTo: SectionId | null = null;
+  /** The section gone to by name and where that left the page, which it is marked at until the
+   * page is scrolled: one near the end may not come to the top. */
+  private wentTo: { section: SectionId; top: number } | null = null;
   /** Whether every check is listed over the section; the ones that fail always are. */
   private checksOpen = false;
   /** The row to scroll to and light once drawn (⌘K's pick), by its name. */
@@ -267,8 +273,16 @@ export class Settings {
     this.shown = "general";
     this.root.hidden = true;
     document.documentElement.classList.remove("settings-open");
-    this.capturing = null;
+    this.stopCapture();
     this.behind.changed(false);
+  }
+
+  /** Gives the keys back when a shortcut being set is left: what is typed elsewhere is not it. */
+  stopCapture() {
+    if (!this.capturing) return;
+    this.capturing = null;
+    void ask({ cmd: "keys.capture_stop" });
+    if (this.open) this.draw();
   }
 
   /** The window came forward: ask again, back from System Settings or a terminal. */
@@ -395,11 +409,28 @@ export class Settings {
     this.draw();
     const answer = await ask<Model | null, PullProgress>({ cmd: "models.pull", args: { id: model.id } }, (progress) => {
       job.progress = progress;
-      this.draw();
+      this.drawProgress(model, job);
     });
     this.pulling = null;
     this.message = answer.ok ? null : { text: answer.error, problem: true, row: place };
     await this.refresh();
+  }
+
+  /** Moves the download's bar on, leaving the rest of the page and what is typed in it as it is. */
+  private drawProgress(model: Model, job: NonNullable<Pull>) {
+    this.root.querySelector(".model-table .progress")?.replaceWith(this.progress(model, job));
+  }
+
+  private progress(model: Model, job: NonNullable<Pull>): HTMLElement {
+    const done = job.progress ? fraction(job.progress.done_mb, job.progress.total_mb) : 0;
+    const bar = el("i");
+    bar.style.width = `${done * 100}%`;
+    return el(
+      "span",
+      { class: "progress" },
+      el("span", { class: "bar", role: "progressbar", "aria-label": `Downloading ${model.label}`, "aria-valuenow": String(Math.round(done * 100)), "aria-valuemin": "0", "aria-valuemax": "100" }, bar),
+      `${Math.round(done * 100)}% of ${size(model.size_mb)}`,
+    );
   }
 
   /** Stops the download running: the app deletes what it downloaded, and the download's own
@@ -482,9 +513,12 @@ export class Settings {
     this.message = null;
     this.draw();
     const answer = await ask<KeyCaptured, KeyCaptured>({ cmd: "keys.capture" }, (held) => {
+      if (this.capturing !== job) return;
       job.shown = held.shown;
       this.draw();
     });
+    // Left meanwhile: nothing it heard is kept.
+    if (this.capturing !== job) return;
     this.capturing = null;
     if (!answer.ok) this.message = { text: answer.error, problem: true, row: key };
     else if (answer.data.name) return this.set(key, answer.data.name);
@@ -500,8 +534,9 @@ export class Settings {
     await this.refresh();
   }
 
-  private async connect() {
-    const answer = await ask<string>({ cmd: "agents.connect" });
+  /** Connects the agent `name`, and only it, to Utter. */
+  private async connect(name: string) {
+    const answer = await ask<string>({ cmd: "agents.connect", args: { name } });
     this.message = { text: answer.ok ? answer.data : answer.error, problem: !answer.ok, row: AGENTS };
     await this.refresh();
   }
@@ -536,8 +571,19 @@ export class Settings {
 
   /** The line's click: the section's title to the page's top. */
   private pick(id: SectionId) {
-    this.root.querySelector(`#settings-${id}`)?.scrollIntoView({ block: "start" });
+    this.goToSection(id);
     this.markPart();
+  }
+
+  /** Scrolls `id`'s title to the page's top, or as near as the page goes. */
+  private goToSection(id: SectionId) {
+    this.root.querySelector(`#settings-${id}`)?.scrollIntoView({ block: "start" });
+    this.stayOn(id);
+  }
+
+  /** Marks `id` where the page is now, until it is scrolled. */
+  private stayOn(id: SectionId) {
+    this.wentTo = { section: id, top: this.root.querySelector(".settings-pane")?.scrollTop ?? 0 };
   }
 
   /** Scrolls to the row `reveal` names and lights it a moment; a row hidden by another setting
@@ -549,6 +595,8 @@ export class Settings {
     const found = [...this.root.querySelectorAll(".row")].find((row) => row.querySelector(".title")?.textContent?.startsWith(wanted));
     if (!found) return;
     found.scrollIntoView({ block: "center" });
+    const section = found.closest(".settings-section");
+    if (section) this.stayOn(section.id.slice("settings-".length) as SectionId);
     found.classList.add("found");
     window.setTimeout(() => found.classList.remove("found"), 1600);
   }
@@ -557,6 +605,7 @@ export class Settings {
   private toTop() {
     const pane = this.root.querySelector(".settings-pane");
     if (pane) pane.scrollTop = 0;
+    this.wentTo = null;
   }
 
   // The page is drawn anew on every change, refresh and download tick: the keys stay on the
@@ -583,7 +632,7 @@ export class Settings {
     }
     // Opened on a section: its title at the page's top, once its rows are there to scroll past.
     if (known && this.goTo) {
-      this.root.querySelector(`#settings-${this.goTo}`)?.scrollIntoView({ block: "start" });
+      this.goToSection(this.goTo);
       this.goTo = null;
     }
     if (known) this.revealRow();
@@ -662,19 +711,17 @@ export class Settings {
     return button;
   }
 
-  /** Marks the section being read: the last whose title is at or near the page's top, or the last
-   * once the page is scrolled to its end, where a short last section never reaches the top. */
+  /** Marks the section being read: the one gone to by name until the page is scrolled, else by how
+   * far it is (`sectionRead`), a title near the page's top counting as at it. */
   private markPart() {
     const pane = this.root.querySelector<HTMLElement>(".settings-pane");
     const sections = [...this.root.querySelectorAll<HTMLElement>(".settings-section")];
     if (!pane || sections.length === 0) return;
-    const top = pane.getBoundingClientRect().top + 80;
-    let at = 0;
-    sections.forEach((section, index) => {
-      if (section.getBoundingClientRect().top <= top) at = index;
-    });
-    if (pane.scrollTop > 0 && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) at = sections.length - 1;
-    const id = (sections[at].id.slice("settings-".length) || "general") as SectionId;
+    if (this.wentTo && Math.abs(pane.scrollTop - this.wentTo.top) > 1) this.wentTo = null;
+    const from = pane.getBoundingClientRect().top + 80 - pane.scrollTop;
+    const titles = sections.map((section) => section.getBoundingClientRect().top - from);
+    const at = sectionRead(titles, pane.scrollTop, pane.scrollHeight - pane.clientHeight);
+    const id = this.wentTo?.section ?? (sections[at].id.slice("settings-".length) as SectionId);
     this.showSection(id);
     for (const part of this.root.querySelectorAll<HTMLElement>(".settings-part")) {
       const on = part.dataset.section === id;
@@ -811,15 +858,7 @@ export class Settings {
     const added = catalog?.added.find((one) => one.id === model.id) ?? null;
     let status: HTMLElement;
     if (job?.id === model.id) {
-      const done = job.progress ? fraction(job.progress.done_mb, job.progress.total_mb) : 0;
-      const bar = el("i");
-      bar.style.width = `${done * 100}%`;
-      status = el(
-        "span",
-        { class: "progress" },
-        el("span", { class: "bar", role: "progressbar", "aria-label": `Downloading ${model.label}`, "aria-valuenow": String(Math.round(done * 100)), "aria-valuemin": "0", "aria-valuemax": "100" }, bar),
-        `${Math.round(done * 100)}% of ${size(model.size_mb)}`,
-      );
+      status = this.progress(model, job);
     } else {
       status = el("span", { class: row.inUse ? "in-use" : "" }, modelStatus(row));
     }
@@ -937,7 +976,7 @@ export class Settings {
               : "Not connected. Lets Claude read your meetings.";
       const waits = agent.link === "off" || agent.link === "some folders";
       const act = waits
-        ? plainButton(agent.link === "some folders" ? "Connect all" : "Connect", () => void this.connect())
+        ? plainButton(agent.link === "some folders" ? "Connect all" : "Connect", () => void this.connect(agent.name))
         : agent.link === "on"
           ? plainButton("Disconnect", () => void this.disconnect(agent.name))
           : el("span");
@@ -989,14 +1028,6 @@ export class Settings {
         return this.shortcutRow(known, key, label, sub);
       case "microphone":
         return this.microphoneRow(known, label, sub);
-      case "overlay_place": {
-        // It floats where it was dropped; the button puts it back at the bottom middle.
-        const moved = value !== null && value !== undefined;
-        const back = plainButton("Reset", () => void this.set(key, ""));
-        back.disabled = !moved;
-        // Reset is gray when there is nothing to put back, and the line says why.
-        return setting(label, moved ? sub : "Drag a meeting's circle anywhere. It is at the bottom centre now.", back);
-      }
       case API_KEY:
         return this.keyRow(known, label);
       case "check_for_updates": {
@@ -1093,12 +1124,14 @@ export class Settings {
     const now = text(known.settings.get(key));
     const typing = this.claudeOther || (now !== "" && !CLAUDE_MODELS.some(([id]) => id === now));
     if (typing) {
-      const field = el("input", { type: "text", class: "typed", "aria-label": label, value: now, placeholder: "claude-…", spellcheck: "false" });
+      const field = el("input", { type: "text", class: "typed", "aria-label": label, value: this.claudeTyped ?? now, placeholder: "claude-…", spellcheck: "false" });
       const save = () => {
         const typed = field.value.trim();
+        this.claudeTyped = null;
         if (typed === now) return;
         if (typed && !/^claude-[a-z0-9.-]+$/.test(typed)) {
           this.message = { text: "That isn’t a Claude model id: they look like claude-sonnet-4-5.", problem: true, row: key };
+          this.claudeTyped = typed;
           this.draw();
           return;
         }
@@ -1111,6 +1144,7 @@ export class Settings {
         if (event.key === "Escape") {
           event.stopPropagation();
           this.claudeOther = false;
+          this.claudeTyped = null;
           this.draw();
         }
       });

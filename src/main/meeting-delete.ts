@@ -1,15 +1,15 @@
 /**
  * Deleting a meeting: Delete meeting on a row's right-click menu, or in the write-up's ⋯ menu,
- * asks first in a small dialog, then sends `meeting.delete`: the app holds the meeting a few
- * seconds for Undo, whether or not the window stays open, and moves its record, write-up and
- * recording to the Trash. Refused while it records or is written up, which the dialog says. Shown
- * over the page, on `document.body`, so a redraw of the page does not take it away.
+ * sends `meeting.delete` at once: the app holds the meeting a few seconds for Undo, whether or
+ * not the window stays open, and moves its record, write-up and recording to the Trash. The menu
+ * says why one that records or is written up cannot be deleted. Also the small dialog that asks
+ * before a model is deleted. Both are on `document.body`, so a redraw does not take them away.
  */
 import { ask, type Answer } from "./ask";
-import { TRASH_NAME } from "./choices";
 import { placeMenu } from "./controls";
 import { el, icon } from "./el";
 import { focusBack } from "./focus";
+import { leave } from "./motion";
 import { orUntitled } from "./meetings";
 import "./meeting-delete.css";
 
@@ -36,8 +36,9 @@ function closeAll() {
 }
 
 /** Delete meeting in a small menu: at the pointer for a row's right click, or under `anchor`'s
- * right end for the write-up's ⋯ button. */
-export function deleteMenu(event: MouseEvent, meeting: ToDelete, confirmed: () => void, anchor?: HTMLElement) {
+ * right end for the write-up's ⋯ button. `deleted` is told once the app has taken the delete, from
+ * when it can be undone; `refused` is told why it has not. */
+export function deleteMenu(event: MouseEvent, meeting: ToDelete, deleted: () => void, refused: (why: string) => void, anchor?: HTMLElement) {
   event.preventDefault();
   closeAll();
   const item = el(
@@ -60,7 +61,7 @@ export function deleteMenu(event: MouseEvent, meeting: ToDelete, confirmed: () =
     }
   };
   const close = () => {
-    menu.remove();
+    leave(menu, () => menu.remove());
     document.removeEventListener("mousedown", away, true);
     document.removeEventListener("contextmenu", away, true);
     window.removeEventListener("blur", close);
@@ -70,9 +71,8 @@ export function deleteMenu(event: MouseEvent, meeting: ToDelete, confirmed: () =
   };
   item.addEventListener("click", () => {
     close();
-    // The dialog gives the keys back to the row or button the menu came from.
     back();
-    confirmDelete(meeting, confirmed);
+    void ask<null>({ cmd: "meeting.delete", args: { id: meeting.id } }).then((answer) => (answer.ok ? deleted() : refused(answer.error)));
   });
   menu.addEventListener("keydown", keys);
   document.body.append(menu);
@@ -89,22 +89,6 @@ export function deleteMenu(event: MouseEvent, meeting: ToDelete, confirmed: () =
   item.focus();
 }
 
-/** Asks before deleting: the meeting's name, where it goes, Cancel and Delete. `confirmed` is
- * told once the app has taken the delete, from when it can be undone. */
-export function confirmDelete(meeting: ToDelete, confirmed: () => void) {
-  confirmDialog(
-    {
-      title: `Delete “${orUntitled(meeting.title)}”?`,
-      what: `Its recording, transcript and write-up go to the ${TRASH_NAME}. The day’s note stays.`,
-      run: async () => {
-        const answer = await ask<null>({ cmd: "meeting.delete", args: { id: meeting.id } });
-        return answer.ok ? { ok: true, data: "" } : answer;
-      },
-    },
-    confirmed,
-  );
-}
-
 /** A delete to ask about: the question, the line under it, and the request that deletes,
  * answered with the line to say once it is done. `goLabel` names the strong button (Delete when
  * not given); `keep` adds a second way out beside it, such as Remove from Utter. */
@@ -117,14 +101,13 @@ export interface DeleteAsk {
 }
 
 /** The small dialog that asks before deleting: Cancel, any second way out, and Delete. A refusal
- * shows in it; `deleted` is told the line to say once it is done. The meetings and Settings'
- * models use it. */
+ * shows in it; `deleted` is told the line to say once it is done. Settings' models use it. */
 export function confirmDialog(asked: DeleteAsk, deleted: (said: string) => void) {
   closeAll();
   const problem = el("p", { class: "delete-problem", role: "alert" });
-  const cancel = el("button", { type: "button", class: "delete-cancel" }, "Cancel");
-  const keep = asked.keep ? el("button", { type: "button", class: "delete-cancel" }, asked.keep.label) : null;
-  const go = el("button", { type: "button", class: "delete-go" }, asked.goLabel ?? "Delete");
+  const cancel = el("button", { type: "button", class: "btn" }, "Cancel");
+  const keep = asked.keep ? el("button", { type: "button", class: "btn" }, asked.keep.label) : null;
+  const go = el("button", { type: "button", class: "btn main" }, asked.goLabel ?? "Delete");
   const buttons = [cancel, keep, go].filter((button): button is HTMLButtonElement => button !== null);
   const dialog = el(
     "div",
@@ -137,7 +120,7 @@ export function confirmDialog(asked: DeleteAsk, deleted: (said: string) => void)
   const back = el("div", { class: "delete-back" }, dialog);
   const giveBack = focusBack();
   const close = () => {
-    back.remove();
+    leave(back, () => back.remove());
     if (open?.element === back) open = null;
     giveBack();
   };

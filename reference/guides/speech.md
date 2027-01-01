@@ -129,7 +129,7 @@ loaded, 620 MB of it in large allocations (`footprint`, 2026-10-18); per model o
 - **Where:** `app.path().app_local_data_dir()` + `models/` ([path/desktop.rs](../vendor/tauri/tauri/crates/tauri/src/path/desktop.rs)):
   `{FOLDERID_LocalAppData}\<bundle id>` on Windows (must not roam), `~/Library/Application Support/<bundle id>` on
   macOS.
-- **How:** `reqwest` 0.13.5 `stream` into a `.incomplete` sibling, `sha2` while writing, resume with `Range` +
+- **How:** `reqwest` 0.13.6 `stream` into a `.incomplete` sibling, `sha2` while writing, resume with `Range` +
   `If-Range` (discard on a mismatched `Content-Range`), check size and hash, unpack with `bzip2` + `tar` into a temp
   folder, rename into place. "Downloaded" means every file present and the hash matched.
 - `hf-hub` (vendored `main`: async `HFClient` / `HFClientSync`, not the 0.3/0.4 `Api` of Handy's fork) only if
@@ -214,13 +214,24 @@ int4) with its Hindi pack fine-tuned on 20 hours of Hinglish, Hindi and English,
   right (35 without) and the English pack 73 (53), with none written where it was not said in 537 test
   clips; at 3.0 some were. Words wrong overall did not rise.
 - **Words while speaking, in English only**: the circle shows them ([frontend.md](frontend.md)), and they are never
-  typed: the whole read at key up is. `Recognizer::live_words` asks the helper (`begin`, `more`, `end`) on a
+  typed: the dictation is read apart from them, and they stop when the key comes up. `Recognizer::live_words` asks the helper (`begin`, `more`, `end`) on a
   thread of its own ([live_words.rs](../../src-tauri/src/live_words.rs)), at most a third of a second of audio at a time, as the whole read waits for
   the stretch being heard. Only a helper that starts with `ready live` has them; an older package shows the circle alone.
   A password field shows none. Not with the Hindi pack: it wrote Hindi nobody said for a moment in 43 of 96 English
   dictations, and the English pack in none of 50. Measured (29 Dec, M3 Pro): a word shows about when it ends (one in ten
   more than 0.3 s after), for 7 % of real time; the package of 30 Dec needs a quarter less.
-- No clean-ahead, as Cohere.
+- **Read while it is spoken:** the read at key up grew with the dictation, and clean-ahead had no words to work on, so
+  the text came about 1.5 s after a 31 s one. [read_ahead.rs](../../src-tauri/src/read_ahead.rs) now reads at each pause of 0.3 s, once 3 s
+  more was said, and only what is left at key up; `utter_core::dictation::read_ahead` says when and joins the reads.
+  Each goes back at least 16 s before the end of the one before, and they join in the middle of the longest run of
+  words both hold; with fewer than four in a row, it is read from the start. A failed read leaves the dictation to be read whole.
+  Reads cut at a pause and put side by side changed twice as many words. Quiet audio is left unread only under half a
+  second: a voice that trailed off was lost otherwise (words wrong 23.2 %, from 15.9 %).
+- **Read ahead, measured** (1 Jan 2027, M3 Pro; recordings played at their own speed, key up to cleaned text): 31 s
+  1,457 to 577 ms, 24 s 1,758 to 972, 19 s 1,013 to 903, 6 s 416 to 356. Words wrong, against reading whole: 87 English test
+  clips of 6 s or more 15.1 % (15.2 %, with an overlap of 8 s); the same clips chained to over 30 s 16.8 % (15.9 %), Hinglish ones 24.9 %
+  (24.7 %). `speed_after_key_up` in `read_ahead.rs` times it.
+- **Clean-ahead** works on those reads, so a sentence is cleaned once a pause after it was read.
 - **Meetings:** live lines and after-call turns as Cohere's, always with the Hindi pack, and the script
   stage runs. Live lines are read without the Words: given them, the helper wrote a lone fragment
   ("User", "Upsid") for 14 stretches of a 29 minute call where it otherwise wrote nothing, and no more of

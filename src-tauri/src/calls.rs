@@ -44,6 +44,9 @@ struct ScanState {
     /// progress ([`Calls::recording_started`]), or by joining a calendar event's call link
     /// ([`Calls::stops_with_the_call`]).
     recording: bool,
+    /// Whether the computer's sleep stopped the call's recording: the call, if it is still on, is
+    /// offered again at the wake.
+    slept: bool,
 }
 
 /// A call whose app has let go of the microphone.
@@ -123,10 +126,13 @@ impl Calls {
     }
 
     /// A recording just started, with `call` in progress when it was asked for: it stops when that
-    /// call ends. With no call (a meeting in the room), no later call's end stops it.
-    pub fn recording_started(&self, call: Option<&Call>) {
+    /// call ends. With no call (a meeting in the room), no later call's end stops it. True when the
+    /// call ended meanwhile, so the recording is to stop now.
+    #[must_use]
+    pub fn recording_started(&self, call: Option<&Call>) -> bool {
         let mut state = self.lock();
         state.recording = call.is_some() && state.current.as_ref() == call;
+        call.is_some() && !state.recording
     }
 
     /// The recording just started by joining a calendar event's call link stops when that call
@@ -143,6 +149,20 @@ impl Calls {
         if state.current.is_some() {
             state.offered = false;
             state.waits_for_microphone = true;
+        }
+    }
+
+    /// The computer is going to sleep, which stops the recording.
+    pub fn sleeping(&self) {
+        let mut state = self.lock();
+        state.slept = state.current.is_some() && state.recording;
+    }
+
+    /// The computer woke: the call whose recording its sleep stopped is offered again, once.
+    pub fn woke(&self) {
+        let mut state = self.lock();
+        if std::mem::take(&mut state.slept) {
+            state.offered = false;
         }
     }
 
@@ -310,10 +330,33 @@ mod tests {
     }
 
     #[test]
+    fn a_call_whose_recording_sleep_stopped_is_offered_once_more() {
+        let calls = Calls::default();
+        *calls.lock() = ScanState {
+            current: Some(teams()),
+            offered: true,
+            ..ScanState::default()
+        };
+        let offers = || calls.lock().offers_now(true, || false);
+        // A call that was not being recorded stays as it was answered.
+        calls.sleeping();
+        calls.woke();
+        assert!(!offers());
+        calls.lock().recording = true;
+        calls.sleeping();
+        assert!(!offers(), "not before the wake");
+        calls.woke();
+        assert!(offers());
+        calls.lock().offered = true;
+        calls.woke();
+        assert!(!offers(), "once");
+    }
+
+    #[test]
     fn a_recording_started_during_a_call_stops_with_it() {
         let calls = Calls::default();
         calls.lock().current = Some(teams());
-        calls.recording_started(calls.current().as_ref());
+        assert!(!calls.recording_started(calls.current().as_ref()));
         assert!(stops_at_the_end(&calls));
     }
 
@@ -322,9 +365,14 @@ mod tests {
         let calls = Calls::default();
         // Left by a recording that stopped since the last scan.
         calls.lock().recording = true;
-        calls.recording_started(None);
+        assert!(!calls.recording_started(None));
         calls.lock().current = Some(teams());
         assert!(!stops_at_the_end(&calls));
+    }
+
+    #[test]
+    fn a_call_that_ends_as_its_recording_starts_stops_it() {
+        assert!(Calls::default().recording_started(Some(&teams())));
     }
 
     /// Declining reads and updates the state under one lock; taking it twice deadlocked, as an

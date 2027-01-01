@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hound::{SampleFormat, WavSpec, WavWriter};
 use utter_core::dictation::live_audio_level::LiveAudioLevel;
@@ -317,38 +317,82 @@ fn energy(x: &[i16]) -> f64 {
     x.iter().map(|&s| f64::from(s) * f64::from(s)).sum()
 }
 
-/// One half's WAV file and how many samples it holds.
+/// How long after a failed write a half's file is tried again.
+const REOPEN_EVERY: Duration = Duration::from_secs(5);
+
+/// One half's WAV file and how many samples it has been given.
 struct HalfFile {
     side: CallSide,
     path: PathBuf,
+    /// `None` while it cannot be written, as on a full disk.
     writer: Option<Wav>,
     written: u64,
+    /// When it was last written or tried, while it cannot be.
+    tried: Instant,
 }
 
 impl HalfFile {
-    /// Writes `samples`; the first failure closes the file and is returned as a capture event.
-    fn write(&mut self, samples: &[i16]) -> Option<CaptureEvent> {
-        let writer = self.writer.as_mut()?;
-        for &s in samples {
-            if let Err(e) = writer.write_sample(s) {
-                self.writer = None;
-                return Some(self.failed(&e));
-            }
+    fn new(side: CallSide, path: PathBuf, writer: Wav) -> Self {
+        Self {
+            side,
+            path,
+            writer: Some(writer),
+            written: 0,
+            tried: Instant::now(),
         }
+    }
+
+    /// Writes `samples`. A failure closes the file and is returned as a capture event; the file is
+    /// then tried again every [`REOPEN_EVERY`], and the event of its return given.
+    fn write(&mut self, samples: &[i16]) -> Option<CaptureEvent> {
+        let mut event = None;
+        if self.writer.is_none() && self.tried.elapsed() >= REOPEN_EVERY {
+            event = self.reopened();
+        }
+        let wrote = self.writer.as_mut().map_or(Ok(()), |writer| {
+            samples.iter().try_for_each(|&s| writer.write_sample(s))
+        });
+        let failed = wrote.err().map(|e| self.failed(&e));
         self.written += samples.len() as u64;
-        None
+        failed.or(event)
     }
 
     fn flush(&mut self) -> Option<CaptureEvent> {
-        let writer = self.writer.as_mut()?;
-        if let Err(e) = writer.flush() {
-            self.writer = None;
-            return Some(self.failed(&e));
-        }
-        None
+        let flushed = self.writer.as_mut()?.flush();
+        flushed.err().map(|e| self.failed(&e))
     }
 
-    fn failed(&self, e: &hound::Error) -> CaptureEvent {
+    /// Opens the file again and writes silence for what it missed, so both halves stay in step.
+    fn reopened(&mut self) -> Option<CaptureEvent> {
+        self.tried = Instant::now();
+        let opened = Wav::append(&self.path).and_then(|mut writer| {
+            let held = u64::from(writer.len());
+            (held..self.written).try_for_each(|_| writer.write_sample(0i16))?;
+            writer.flush()?;
+            Ok((writer, held))
+        });
+        match opened {
+            Ok((writer, held)) => {
+                self.writer = Some(writer);
+                let missed = self.written.saturating_sub(held) as f64 / RATE;
+                tracing::info!(file = %self.path.display(), missed, "meeting half written again");
+                Some(CaptureEvent::WriteResumed {
+                    side: self.side,
+                    at: held as f64 / RATE,
+                    seconds: missed,
+                })
+            }
+            Err(e) => {
+                tracing::debug!(file = %self.path.display(), "meeting half still not written: {e}");
+                None
+            }
+        }
+    }
+
+    /// Closes the file after `e`.
+    fn failed(&mut self, e: &hound::Error) -> CaptureEvent {
+        self.writer = None;
+        self.tried = Instant::now();
         let code = match e {
             hound::Error::IoError(io) => io.raw_os_error(),
             _ => None,
@@ -547,6 +591,9 @@ struct Worker {
     source: Arc<dyn MicSource>,
     mic: Option<Mic>,
     mic_opening: Option<Opening<Mic>>,
+    /// A lost microphone opened again, with when: your side is back at its first sound, as an
+    /// open one may bring none.
+    mic_trial: Option<(Mic, f64)>,
     mic_half: Half,
     mic_id: Option<String>,
     mic_name: Option<String>,
@@ -635,6 +682,7 @@ impl Worker {
             mic_name: None,
             mic_pinned_device: None,
             mic_chosen,
+            mic_trial: None,
             chosen_mic_opening: None,
             chosen_mic_trial: None,
             chosen_mic_return: ChosenMicReturn::new(),
@@ -650,18 +698,8 @@ impl Worker {
             pairing,
             echo: options.echo,
             echo_refused: false,
-            mic_file: HalfFile {
-                side: CallSide::You,
-                path: options.mic_file,
-                writer: Some(mic),
-                written: 0,
-            },
-            system_file: HalfFile {
-                side: CallSide::Them,
-                path: options.system_file,
-                writer: Some(system),
-                written: 0,
-            },
+            mic_file: HalfFile::new(CallSide::You, options.mic_file, mic),
+            system_file: HalfFile::new(CallSide::Them, options.system_file, system),
             log,
             energy_in: 0.0,
             mic_levels: MicLevels::default(),
@@ -803,6 +841,18 @@ impl Worker {
             self.mic_block(&samples, host);
         }
         let mut first: Vec<(Vec<f32>, Option<f64>)> = Vec::new();
+        if let Some((next, _)) = self.mic_trial.as_mut() {
+            next.drain(&mut |b: Block<'_>| first.push((b.samples.to_vec(), b.host)));
+        }
+        if !first.is_empty()
+            && let Some((next, _)) = self.mic_trial.take()
+        {
+            self.mic_half.recovery.finished(true);
+            self.mic_started(next);
+            for (samples, host) in first.drain(..) {
+                self.mic_block(&samples, host);
+            }
+        }
         if let Some((next, _)) = self.chosen_mic_trial.as_mut() {
             next.drain(&mut |b: Block<'_>| first.push((b.samples.to_vec(), b.host)));
         }
@@ -1212,12 +1262,21 @@ impl Worker {
                 });
             }
         }
-        if self.mic.is_none() {
+        if let Some((next, since)) = self.mic_trial.as_mut() {
+            let failed = next.take_fault().or_else(|| {
+                CaptureRecovery::not_started(*since, now).then(|| "it brought no sound".to_owned())
+            });
+            if let Some(why) = failed {
+                tracing::warn!("microphone not back: {why}");
+                self.mic_trial = None;
+                self.mic_half.recovery.finished(false);
+            }
+        }
+        if self.mic.is_none() && self.mic_trial.is_none() {
             match self.mic_opening.as_ref().and_then(Opening::poll) {
                 Some(Ok(mic)) => {
                     self.mic_opening = None;
-                    self.mic_half.recovery.finished(true);
-                    self.mic_started(mic);
+                    self.mic_trial = Some((mic, now));
                 }
                 Some(Err(e)) => {
                     self.mic_opening = None;
@@ -1345,6 +1404,7 @@ impl Worker {
         }
         // A built-in one still opening is closed as its thread finds no one waiting.
         self.mic_opening = None;
+        self.mic_trial = None;
         self.mic_half.recovery = CaptureRecovery::new();
         self.chosen_mic_return.finished(true, host_now());
         tracing::info!(device = %mic.name, "back to the chosen microphone");
@@ -1509,6 +1569,7 @@ impl Worker {
         let seconds = self.position();
         // A device still opening is closed as its thread finds no one waiting.
         self.mic_opening = None;
+        self.mic_trial = None;
         self.chosen_mic_opening = None;
         self.chosen_mic_trial = None;
         self.far_opening = None;
@@ -1584,6 +1645,36 @@ mod tests {
     use super::super::blocks::{BlockWriter, CycleStamp};
     use super::*;
     use utter_core::meetings::stage::Outcome;
+
+    /// A disk that is full for a moment: the half goes on after it, in step, with one gap.
+    #[test]
+    fn a_half_that_could_not_be_written_goes_on_later_in_step() {
+        let path = std::env::temp_dir().join(format!("utter-half-{}.wav", std::process::id()));
+        let writer = open_half(&path).unwrap();
+        let mut half = HalfFile::new(CallSide::You, path.clone(), writer);
+        assert!(half.write(&[1; 1_600]).is_none());
+        assert!(half.flush().is_none());
+        let full = hound::Error::IoError(std::io::Error::other("full"));
+        assert!(matches!(
+            half.failed(&full),
+            CaptureEvent::WriteFailed { .. }
+        ));
+        assert!(half.write(&[2; 3_200]).is_none(), "not tried again yet");
+        half.tried = Instant::now().checked_sub(REOPEN_EVERY).unwrap();
+        let Some(CaptureEvent::WriteResumed { at, seconds, .. }) = half.write(&[3; 800]) else {
+            panic!("the file is written again");
+        };
+        assert_eq!((at, seconds), (0.1, 0.2));
+        half.finalize();
+        let held: Vec<i16> = hound::WavReader::open(&path)
+            .unwrap()
+            .into_samples()
+            .map(Result::unwrap)
+            .collect();
+        let _ = std::fs::remove_file(&path);
+        let expected = [vec![1; 1_600], vec![0; 3_200], vec![3; 800]].concat();
+        assert!(held == expected);
+    }
 
     /// Takes out exactly half of the far side, so it cancels only when frames are paired by
     /// position.
@@ -2300,7 +2391,14 @@ mod tests {
         // The call takes them: they leave the list, and their stream fails.
         mics.list(AIRPODS, false);
         mics.fail(AIRPODS);
-        watch_until(&mut w, standing_in);
+        watch_until(&mut w, |w| w.mic_trial.is_some());
+        assert!(
+            w.log.mic_missing_since().is_some(),
+            "open, but no sound yet"
+        );
+        mics.feed(BUILT_IN);
+        w.pump();
+        assert!(standing_in(&w));
         assert_eq!(w.mic_name.as_deref(), Some("MacBook Pro Microphone"));
         assert_eq!(mics.open(AIRPODS), 0);
         assert_eq!(
@@ -2355,7 +2453,10 @@ mod tests {
             .unwrap();
         w.mic_started(mic);
         mics.fail(AIRPODS);
-        watch_until(&mut w, standing_in);
+        watch_until(&mut w, |w| w.mic_trial.is_some());
+        mics.feed(BUILT_IN);
+        w.pump();
+        assert!(standing_in(&w));
         assert_eq!(mics.open(AIRPODS), 0);
         for _ in 0..3 {
             w.watch(host_now());
@@ -2391,7 +2492,26 @@ mod tests {
                 .unwrap(),
         );
         mics.fail(BUILT_IN);
-        watch_until(&mut w, |w| w.mic.is_some() && started(w).len() == 2);
+        watch_until(&mut w, |w| w.mic_trial.is_some());
+        // Open but silent: still lost, closed once its time is over, and the next try counts on
+        // from it, so the waits grow.
+        let now = host_now();
+        w.watch(now + CaptureRecovery::FIRST_BUFFER_WITHIN);
+        assert!(w.mic.is_none() && w.mic_trial.is_none());
+        assert!(w.log.mic_missing_since().is_some());
+        assert_eq!(w.mic_half.recovery.attempts(), 2);
+        assert_eq!(started(&w).len(), 1);
+        for _ in 0..400 {
+            w.watch(now + 60.0);
+            if w.mic_trial.is_some() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        mics.feed(BUILT_IN);
+        w.pump();
+        assert!(w.mic.is_some());
+        assert_eq!(w.log.mic_missing_since(), None, "back at its first sound");
         assert!(!standing_in(&w));
         assert_eq!(mics.open(AIRPODS), 0);
         assert_eq!(

@@ -76,8 +76,8 @@ function alike(tag: string, sign: string, withWords = true): HTMLElement[] {
 }
 
 /** A button that runs `act` when clicked; `quiet` for the ringed kind beside the white one. */
-export function button(label: string, act: () => void, quiet = false): HTMLButtonElement {
-  const made = el("button", { type: "button", class: quiet ? "quiet" : undefined }, label);
+export function button(label: string, act: () => void): HTMLButtonElement {
+  const made = el("button", { type: "button", class: "btn" }, label);
   made.addEventListener("click", act);
   return made;
 }

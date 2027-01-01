@@ -12,6 +12,7 @@ pub mod dictation_pieces;
 pub mod kept_content;
 pub mod live_audio_level;
 pub mod partial;
+pub mod read_ahead;
 pub mod recording_clock;
 pub mod release_tail;
 pub mod sounds;

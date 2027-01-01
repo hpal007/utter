@@ -57,8 +57,9 @@ const RETIRED: &[&str] = &[
     "meeting_terminal",
     "meeting_opens_terminal",
     "use_window",
-    // The overlay's eight named spots, replaced by `overlay_place` where it was dropped.
+    // The overlay's place: it always comes at the bottom middle.
     "overlay_position",
+    "overlay_place",
     "blocked_apps",
     "custom_cleanup_prompt",
     "custom_cleanup_prompt_date",
@@ -1073,7 +1074,7 @@ impl SettingsFile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{CleanupEngine, OverlayPlace, Shortcut, ShortcutKind};
+    use crate::settings::{Appearance, CleanupEngine, Shortcut, ShortcutKind};
 
     #[test]
     fn keys_are_the_fields_with_shortcuts_in_one_table() {
@@ -1092,7 +1093,6 @@ mod tests {
     fn a_new_file_lists_the_changed_values_and_reads_back() {
         let settings = Settings {
             model: Some("nemotron-3.5-1120ms".into()),
-            overlay_place: Some(OverlayPlace { x: 100, y: 960 }),
             cleanup_fallback: Some(CleanupEngine::Cloud),
             hold_shortcut: Some(Shortcut {
                 key_code: 61,
@@ -1109,10 +1109,6 @@ mod tests {
             "a default is left out of a new file"
         );
         assert!(text.contains("model = \"nemotron-3.5-1120ms\""));
-        assert!(
-            text.contains("overlay_place = { x = 100, y = 960 }"),
-            "{text}"
-        );
         assert!(text.contains("cleanup_fallback = \"cloud\""));
         assert!(text.contains("kind = \"modifier_key\""));
         assert!(
@@ -1207,19 +1203,12 @@ mod tests {
             set("model", "123").expect("set").model.as_deref(),
             Some("123")
         );
-        assert_eq!(
-            set("overlay_place", "{ x = 120, y = 40 }")
-                .expect("set")
-                .overlay_place,
-            Some(OverlayPlace { x: 120, y: 40 })
-        );
         let with_model = set("model", "m").expect("set");
         assert_eq!(
             with_value(&with_model, "model", "").expect("set").model,
             None
         );
         assert!(set("cleanup", "maybe").is_err());
-        assert!(set("overlay_place", "middle").is_err());
         let meeting = set("meeting_model", "nemotron-3.5-1120ms").expect("set");
         assert_eq!(
             meeting.meeting_model.as_deref(),
@@ -1387,14 +1376,14 @@ mod tests {
     }
 
     /// `utter config edit` applies what the person changed in the copy, not every value the copy
-    /// holds: the overlay moved while the editor was open stays where it was moved.
+    /// holds: a theme picked while the editor was open stays picked.
     #[test]
     fn an_edit_changes_only_what_was_edited() {
         let opened = "# mine\nlanguage = \"en\"\n";
         let edited = "# mine\nlanguage = \"hi\"\ncleanup = false\n";
         let current = Settings {
             language: "en".into(),
-            overlay_place: Some(OverlayPlace { x: 900, y: 40 }),
+            appearance: Appearance::Dark,
             ..Settings::default()
         };
         let next = edited_onto(
@@ -1404,22 +1393,19 @@ mod tests {
         );
         assert_eq!(next.language, "hi");
         assert!(!next.cleanup);
-        assert_eq!(next.overlay_place, Some(OverlayPlace { x: 900, y: 40 }));
+        assert_eq!(next.appearance, Appearance::Dark);
         let written = merged_text(edited, &next);
         assert!(written.contains("# mine"), "{written}");
-        assert!(
-            written.contains("overlay_place = { x = 900, y = 40 }"),
-            "{written}"
-        );
+        assert!(written.contains("appearance = \"dark\""), "{written}");
         assert_eq!(read_toml(&written).settings, next);
         // A setting both changed is the person's.
-        let moved = "# mine\nlanguage = \"en\"\noverlay_place = { x = 100, y = 960 }\n";
+        let moved = "# mine\nlanguage = \"en\"\nappearance = \"light\"\n";
         let next = edited_onto(
             &current,
             &read_toml(opened).settings,
             &read_toml(moved).settings,
         );
-        assert_eq!(next.overlay_place, Some(OverlayPlace { x: 100, y: 960 }));
+        assert_eq!(next.appearance, Appearance::Light);
     }
 
     #[test]
@@ -1719,32 +1705,26 @@ instruction = "Turn it into a list."
             ..Settings::default()
         };
         file.write(&in_use).expect("write");
-        // The person picks another language; before the app reads it, the overlay is dragged.
+        // The person picks another language; before the app reads it, the theme is changed.
         let text = std::fs::read_to_string(file.path()).expect("read");
         std::fs::write(file.path(), text.replace("\"en\"", "\"hi\"")).expect("edit");
-        let dragged = Settings {
-            overlay_place: Some(OverlayPlace { x: 900, y: 40 }),
+        let themed = Settings {
+            appearance: Appearance::Dark,
             ..in_use.clone()
         };
-        file.write_change(&in_use, &dragged).expect("write");
+        file.write_change(&in_use, &themed).expect("write");
         let reading = file.reread_if_changed().expect("the edit is still read");
         assert_eq!(reading.settings.language, "hi", "the edit by hand stays");
-        assert_eq!(
-            reading.settings.overlay_place,
-            Some(OverlayPlace { x: 900, y: 40 })
-        );
+        assert_eq!(reading.settings.appearance, Appearance::Dark);
         // With nothing edited, a change is written as before.
-        let moved = Settings {
-            overlay_place: Some(OverlayPlace { x: 100, y: 960 }),
+        let lit = Settings {
+            appearance: Appearance::Light,
             ..reading.settings.clone()
         };
-        file.write_change(&reading.settings, &moved).expect("write");
+        file.write_change(&reading.settings, &lit).expect("write");
         assert!(file.reread_if_changed().is_none());
         let text = std::fs::read_to_string(file.path()).expect("read");
-        assert!(
-            text.contains("overlay_place = { x = 100, y = 960 }"),
-            "{text}"
-        );
+        assert!(text.contains("appearance = \"light\""), "{text}");
         assert!(text.contains("language = \"hi\""));
     }
 

@@ -25,6 +25,7 @@ import { keyed, WAIT_MS } from "./controls";
 import { el, fill, icon, keepFocus, type Child } from "./el";
 import { setTip, tip, tipMore } from "./tip";
 import { keepTab } from "./focus";
+import { arrive, leave, MOVE_MS, shownAt } from "./motion";
 import {
   applyLive,
   type MeetingTab,
@@ -54,9 +55,9 @@ import type { Key, Page } from "./page";
 import { meetingsTop } from "./meetings-top";
 import { pageHead } from "./page-head";
 import { MeetingPlayer, SKIP } from "./player";
-import { drawLivePage } from "./live-page";
+import { drawLivePage, updateLiveWords } from "./live-page";
 import { LiveWords } from "./live-words";
-import { drawWriteupPage, markHeard, turnRows, writeupScroller } from "./writeup-page";
+import { drawWriteupPage, markHeard, markTask, turnRows, writeupScroller } from "./writeup-page";
 import { RecordingClock } from "./recording-clock";
 import { deleteMenu, deleting } from "./meeting-delete";
 import { fileMeeting, filing, folderMenu, manageFolders } from "./meeting-folders";
@@ -105,7 +106,8 @@ export class MeetingPage implements Page {
     ["t", "transcribe it again, when it was not transcribed"],
     ["p, click a time", "play the recording, or pause it; a turn's time plays from there"],
     ["v", "hear both sides, yours alone, or theirs alone"],
-    [", .", `back or ahead ${SKIP} s`],
+    // The keys "," and ".": ", " stands between two keys.
+    [",, .", `back or ahead ${SKIP} s`],
   ];
 
   private view: View = { kind: "list" };
@@ -115,6 +117,14 @@ export class MeetingPage implements Page {
   /** What the top of the list said when it was drawn, to draw it again once the time changes it. */
   private topShown = "";
   private meetings: MeetingRow[] = [];
+  /** Whether the meetings were ever read, before which there may be some. */
+  private listed = false;
+  /** The view drawn last, so that another one comes in from its side. */
+  private drawnView = "list";
+  /** The meeting just deleted, still closing up in its place in the list; and the one just kept,
+   * opening again. `at` is when that began, `tall` its row's height and its group's. */
+  private closing: { meeting: MeetingRow; index: number; at: number; tall: Tall } | null = null;
+  private opening: { id: string; at: number | null; tall: Tall } | null = null;
   private at = 0;
   private live: Live | null = null;
   /** The clock on the tab, which runs whether or not the page is shown. */
@@ -122,6 +132,8 @@ export class MeetingPage implements Page {
   /** The live transcript's words as they flow in, and where it is scrolled. */
   private readonly words = new LiveWords();
   private following = false;
+  /** The row closed last and how tall it was, for Undo. */
+  private closed: { id: string; tall: Tall } | null = null;
   /** Whether the next event is the first of a `meeting.live` stream. */
   private streamStart = false;
   private writeup: WriteUp | null = null;
@@ -152,7 +164,7 @@ export class MeetingPage implements Page {
     "aria-keyshortcuts": "/",
     spellcheck: "false",
   });
-  private naming: { speaker: Speaker; offered: string[]; typed: string } | null = null;
+  private naming: { speaker: Speaker; offered: string[]; typed: string; at: number } | null = null;
   /** The meeting folders, A to Z, and the one picked in the header's tabs, whose meetings alone
    * the list shows; kept while the window is open. */
   private folders: Folder[] = [];
@@ -164,9 +176,20 @@ export class MeetingPage implements Page {
   /** Why the recording asked for last did not start, until that is seen to. */
   private refused: { why: string; fix: Fix } | null = null;
   private saidTimer = 0;
+  /** When the line said, the refusal or the naming sheet was first shown. */
+  private saidAt = 0;
+  private refusedAt = 0;
   /** The meeting deleted last, which the app holds for Undo until it goes to the Trash. */
   private held: { id: string; title: string } | null = null;
   private visible = false;
+  /** Whether a recording was asked for and has not answered yet. */
+  private starting = false;
+  /** The meeting Transcribe again runs on, until it answers. */
+  private redoing: string | null = null;
+  /** How far the list is scrolled, kept while it is redrawn or another page is shown. */
+  private listTop = 0;
+  /** Tells the window the page has what it shows (`firstRead`). */
+  private readFirst: () => void = () => {};
   private statusTimer = 0;
   private calendarTimer = 0;
   private writingTimer = 0;
@@ -259,7 +282,7 @@ export class MeetingPage implements Page {
     await events.meetingRecording.listen(({ payload }) => {
       told = true;
       this.recording.told(payload.seconds, Date.now());
-      // Started from the pill or the menu bar meanwhile.
+      // Started from a banner or the menu bar meanwhile.
       if (payload.seconds !== null && this.refused) this.unrefuse();
     });
     const status = await ask<MeetingStatus>({ cmd: "meeting.status" });
@@ -267,15 +290,24 @@ export class MeetingPage implements Page {
     if (status.ok && !told) this.recording.told(status.data.recordingSeconds, Date.now());
   }
 
+  firstRead(): Promise<unknown> | null {
+    if (this.listed || this.view.kind !== "list") return null;
+    // Asked for by `shown`, which follows; the calendar and the folders are on the page's top.
+    return new Promise((read) => (this.readFirst = () => read(null)));
+  }
+
   shown() {
+    const again = !this.visible;
     this.visible = true;
     // Back from another page: the transcript at its newest words again.
     if (this.view.kind === "live") {
       this.words.open();
       this.draw();
     }
-    void this.askStatus(true);
-    void this.readCalendar();
+    // A list drawn while another page was shown could not be scrolled then.
+    const home = this.root.querySelector(".home");
+    if (home && again) home.scrollTop = this.listTop;
+    void Promise.all([this.askStatus(true), this.readCalendar()]).then(() => this.readFirst());
     window.clearInterval(this.statusTimer);
     this.statusTimer = window.setInterval(() => {
       if (document.visibilityState === "visible") void this.askStatus(false);
@@ -294,6 +326,7 @@ export class MeetingPage implements Page {
   }
 
   hidden() {
+    this.keepPlace();
     this.visible = false;
     window.clearInterval(this.statusTimer);
     window.clearInterval(this.calendarTimer);
@@ -437,6 +470,7 @@ export class MeetingPage implements Page {
         void this.readFolders();
       }
       this.meetings = listed;
+      this.listed = true;
     }
     const recording = status.ok && status.data.recordingSeconds !== null;
     const writing = this.meetings.some((meeting) => meeting.status === "transcribing");
@@ -512,20 +546,31 @@ export class MeetingPage implements Page {
       if (this.view.kind !== "writeup") this.draw();
       return;
     }
-    if (this.view.kind === "live") this.draw();
+    if (this.view.kind !== "live") return;
+    // Words come several times a second: only the transcript takes them in.
+    if ((event.event === "line" || event.event === "saying") && updateLiveWords(this.root, live, this.words)) return;
+    this.draw();
   }
 
   /** Starts recording a meeting and shows it live (its Record button, ⌘K). */
   async record() {
+    // Pressed again meanwhile, it would be refused over a good start.
+    if (this.starting) return;
+    this.starting = true;
+    this.draw();
     const answer = await ask<null>({ cmd: "meeting.start", args: { follows: true } });
+    this.starting = false;
     if (!answer.ok) {
       if (!answer.fix) return this.say(answer.error);
       this.refused = { why: answer.error, fix: answer.fix };
+      this.refusedAt = performance.now();
       this.said = null;
       this.draw();
       return;
     }
     this.refused = null;
+    // The call before is over: its page is not shown while the new one is waited for.
+    if (this.live?.phase === "done" || this.live?.phase === "failed") this.live = null;
     this.goLive();
     if (!this.following) void this.follow();
     this.draw();
@@ -722,11 +767,15 @@ export class MeetingPage implements Page {
 
   private async again() {
     const writeup = this.writeup;
-    if (!writeup || transcribeAgain(writeup) !== "") return;
-    this.say("Transcribing it again…");
+    if (!writeup || this.redoing || transcribeAgain(writeup) !== "") return;
+    this.redoing = writeup.id;
+    // A long call takes minutes: said until it ends.
+    this.say("Transcribing it again…", null);
     const answer = await ask<unknown>({ cmd: "meeting.transcribe", args: { id: writeup.id } });
+    this.redoing = null;
     this.say(answer.ok ? "Transcribed again." : answer.error);
-    await this.readWriteup(writeup.id);
+    // Another may be open by now.
+    if (this.view.kind === "writeup" && this.view.id === writeup.id) await this.readWriteup(writeup.id);
   }
 
   /** Opens the naming sheet for a far-side speaker, with those invited offered as names. */
@@ -734,7 +783,7 @@ export class MeetingPage implements Page {
     const writeup = this.writeup;
     if (!writeup || speaker.label === YOU || writeup.writing || writeup.status !== "done") return;
     const offered = writeup.invited.filter((name, index, all) => all.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === index);
-    this.naming = { speaker, offered, typed: speaker.name.startsWith("Speaker") ? "" : speaker.name };
+    this.naming = { speaker, offered, typed: speaker.name.startsWith("Speaker") ? "" : speaker.name, at: performance.now() };
     this.draw();
     this.root.querySelector<HTMLInputElement>(".naming input")?.focus();
   }
@@ -748,6 +797,12 @@ export class MeetingPage implements Page {
       args: { id: writeup.id, label: naming.speaker.label, name: name.trim() },
     });
     this.naming = null;
+    // Out of the page, which is drawn anew under it.
+    const sheet = this.root.querySelector<HTMLElement>(".sheet-back");
+    if (sheet) {
+      document.body.append(sheet);
+      leave(sheet, () => sheet.remove());
+    }
     if (!answer.ok) {
       this.say(answer.error);
       return this.draw();
@@ -763,7 +818,7 @@ export class MeetingPage implements Page {
     const task = this.writeup?.id === id ? this.writeup.tasks[index] : undefined;
     if (!task) return;
     task.done = done;
-    this.draw();
+    markTask(this.root, this.writeup?.tasks ?? [], index);
     const answer = await ask<boolean>({ cmd: "meeting.tick", args: { id, index, text: task.text, done } });
     if (answer.ok) return;
     task.done = !done;
@@ -789,10 +844,29 @@ export class MeetingPage implements Page {
    * until the app says it is over (`meeting-deleted`). */
   private deleted(id: string, title: string) {
     this.held = { id, title };
+    this.closeRow(id);
     this.meetings = this.meetings.filter((meeting) => meeting.id !== id);
     if (this.writeup?.id === id) this.writeup = null;
     if (this.view.kind === "writeup" && this.view.id === id) this.showList();
     this.say(`“${orUntitled(title)}” goes to the ${TRASH_NAME}.`, null);
+  }
+
+  /** The row of the meeting `id`, on the list now, closes up where it is once it is deleted. */
+  private closeRow(id: string) {
+    this.closing = null;
+    this.closed = null;
+    const index = this.view.kind === "list" ? this.filtered().findIndex((meeting) => meeting.id === id) : -1;
+    const row = this.root.querySelector<HTMLElement>(`#meeting-${index}`);
+    if (!row) return;
+    const tall = { row: row.offsetHeight, group: row.closest<HTMLElement>(".m-group")?.offsetHeight ?? 0 };
+    const closing = { meeting: this.filtered()[index], index, at: performance.now(), tall };
+    this.closing = closing;
+    this.closed = { id, tall };
+    window.setTimeout(() => {
+      if (this.closing !== closing) return;
+      this.closing = null;
+      if (this.view.kind === "list") this.draw();
+    }, MOVE_MS);
   }
 
   /** The time for Undo is over for the meeting `id`: it is in the Trash, or `problem` says what
@@ -810,31 +884,45 @@ export class MeetingPage implements Page {
     const held = this.held;
     if (!held) return;
     this.held = null;
+    this.closing = null;
+    if (this.closed?.id === held.id) this.opening = { ...this.closed, at: null };
     const answer = await ask<null>({ cmd: "meeting.delete_undo", args: { id: held.id } });
     this.say(answer.ok ? `Kept “${orUntitled(held.title)}”.` : answer.error);
     void this.askStatus(true);
   }
 
   /** Says `words` for `shownMs`, or until the next line when null. */
+  /** Says `words` for something asked for from elsewhere (⌘K). */
+  tell(words: string) {
+    this.say(words);
+  }
+
   private say(words: string, shownMs: number | null = SAID_MS) {
     this.said = words;
+    this.saidAt = performance.now();
     window.clearTimeout(this.saidTimer);
     if (shownMs !== null) {
       this.saidTimer = window.setTimeout(() => {
         this.said = null;
         // A refusal it stood in front of shows again.
         if (this.refused) this.draw();
-        else this.root.querySelector(".said-line")?.remove();
+        else this.dropLine();
       }, shownMs);
     }
     this.draw();
+  }
+
+  /** Takes the line at the window's foot away. */
+  private dropLine() {
+    const line = this.root.querySelector<HTMLElement>(".said-line");
+    if (line) leave(line, () => line.remove());
   }
 
   private saidLine(): Child {
     if (!this.said) return this.refusedLine();
     const undo = this.held ? el("button", { type: "button", class: "link-button" }, "Undo") : null;
     undo?.addEventListener("click", () => void this.keepHeld());
-    return el("p", { class: "said-line", role: "status" }, this.said, undo ? " " : null, undo);
+    return shownAt(el("p", { class: "said-line", role: "status" }, this.said, undo ? " " : null, undo), this.saidAt);
   }
 
   /** Why the recording asked for did not start, with the button that sees to it: up until that is
@@ -848,19 +936,20 @@ export class MeetingPage implements Page {
       return button;
     };
     const { fix } = refused;
-    return el(
+    const line = el(
       "div",
       { class: "said-line refused", role: "alert" },
       el("p", {}, "The meeting did not start. ", el("span", {}, refused.why)),
-      fix === "allowMicrophone" ? act({ class: "go" }, "Allow it", () => void this.microphoneOn(true)) : null,
-      fix === "tryAgain" ? act({ class: "go" }, "Try again", () => void this.record()) : null,
+      fix === "allowMicrophone" ? act({ class: "btn main small" }, "Allow it", () => void this.microphoneOn(true)) : null,
+      fix === "tryAgain" ? act({ class: "btn main small" }, "Try again", () => void this.record()) : null,
       act({ class: "close", "aria-label": "Close", ...tip("Close") }, icon([CROSS]), () => this.unrefuse()),
     );
+    return shownAt(line, this.refusedAt);
   }
 
   private unrefuse() {
     this.refused = null;
-    this.draw();
+    if (!this.said) this.dropLine();
   }
 
   /** Asks whether the microphone is on for Utter now, which takes its refusal down; with `open`,
@@ -874,12 +963,30 @@ export class MeetingPage implements Page {
 
   // The page is drawn anew on every change: the keys stay on the control they were on.
   private draw() {
+    this.keepPlace();
     keepFocus(() => {
       if (this.view.kind === "live" && this.live) this.drawLive(this.live);
       else if (this.view.kind === "writeup") this.drawWriteup();
       else this.drawList();
       this.drawCrumb();
     });
+    this.arriveIn();
+  }
+
+  /** Notes how far the list on screen is scrolled, before it is drawn anew or left. */
+  private keepPlace() {
+    const home = this.root.querySelector(".home");
+    if (home && home.clientHeight > 0) this.listTop = home.scrollTop;
+  }
+
+  /** A call opened comes in from the right, the list back from the left, and a call's write-up
+   * in place of its live page. */
+  private arriveIn() {
+    const view = this.view.kind === "writeup" ? `writeup ${this.view.id}` : this.view.kind;
+    const before = this.drawnView;
+    this.drawnView = view;
+    if (view === before || !this.root.isConnected) return;
+    arrive(this.root, view === "list" ? "left" : before === "list" ? "right" : "up");
   }
 
   /** The top bar's path after the tabs, never the page itself (its header names it), and never
@@ -897,7 +1004,7 @@ export class MeetingPage implements Page {
   }
 
   /** The meetings the list shows: all, or the folder picked's. */
-  private listed(): MeetingRow[] {
+  private inView(): MeetingRow[] {
     return inFolder(this.meetings, this.chosenFolder);
   }
 
@@ -1002,12 +1109,14 @@ export class MeetingPage implements Page {
                 `${orUntitled(recordingNow.title)} is recording · back to it`,
               )
             : null,
-          this.listed().length > 0 ? this.filter : null,
+          this.inView().length > 0 ? this.filter : null,
           this.meetingRows(),
           this.saidLine(),
         ),
       ),
     );
+    const home = this.root.querySelector<HTMLElement>(".home");
+    if (home) home.scrollTop = this.listTop;
     this.root.querySelector(".back-to-live")?.addEventListener("click", () => {
       this.goLive();
       this.draw();
@@ -1026,7 +1135,13 @@ export class MeetingPage implements Page {
    * k) move through it and Enter opens one. */
   private meetingRows(): HTMLElement {
     const groups: { label: string; rows: HTMLElement[] }[] = [];
-    this.filtered().forEach((meeting, index) => {
+    const closing = this.closing;
+    /** The row closing or opening, if one is. */
+    let moving: { row: HTMLElement; group: number; how: "closing" | "opening"; at: number; tall: Tall } | null = null;
+    const shown = this.filtered().map((meeting, index) => ({ meeting, index }));
+    // The one just deleted is no row to pick any more, only seen to close.
+    if (closing) shown.splice(closing.index, 0, { meeting: closing.meeting, index: -1 });
+    shown.forEach(({ meeting, index }) => {
       const label = weekGroup(meeting.startedMs);
       if (groups[groups.length - 1]?.label !== label) groups.push({ label, rows: [] });
       // Always a line, empty without a gist, so every row is two lines.
@@ -1035,7 +1150,9 @@ export class MeetingPage implements Page {
       const menu = el("button", { type: "button", class: "row-more", tabindex: "-1", "aria-label": `More for ${orUntitled(meeting.title)}`, ...tip("More"), "aria-haspopup": "menu" }, icon([MORE]));
       const made = el(
         "div",
-        { class: "row", role: "option", id: `meeting-${index}`, "aria-selected": this.keyed && index === this.at ? "true" : "false" },
+        index < 0
+          ? { class: "row", "aria-hidden": "true" }
+          : { class: "row", role: "option", id: `meeting-${index}`, "aria-selected": this.keyed && index === this.at ? "true" : "false" },
         el(
           "span",
           { class: "m-what" },
@@ -1055,18 +1172,26 @@ export class MeetingPage implements Page {
         void this.open(meeting.id);
       });
       const toDelete = { id: meeting.id, title: meeting.title, busy: busyWith(meeting.status, false) };
-      made.addEventListener("contextmenu", (event) => deleteMenu(event, toDelete, () => this.deleted(meeting.id, meeting.title)));
+      made.addEventListener("contextmenu", (event) => deleteMenu(event, toDelete, () => this.deleted(meeting.id, meeting.title), (why) => this.say(why)));
       menu.addEventListener("click", (event) => {
         event.stopPropagation();
-        deleteMenu(event, toDelete, () => this.deleted(meeting.id, meeting.title), menu);
+        deleteMenu(event, toDelete, () => this.deleted(meeting.id, meeting.title), (why) => this.say(why), menu);
       });
       groups[groups.length - 1].rows.push(made);
+      if (index < 0 && closing) moving = { row: made, group: groups.length - 1, how: "closing", at: closing.at, tall: closing.tall };
+      else if (this.opening?.id === meeting.id) {
+        const at = (this.opening.at ??= performance.now());
+        if (performance.now() - at < MOVE_MS) moving = { row: made, group: groups.length - 1, how: "opening", at, tall: this.opening.tall };
+        else this.opening = null;
+      }
     });
     const empty = this.filter.value.trim()
       ? "No meetings match."
       : this.chosenFolder
         ? "No meetings in this folder."
-        : "No meetings yet. Utter offers to record one when a call takes the microphone.";
+        : this.listed
+          ? "No meetings yet. Utter offers to record one when a call takes the microphone."
+          : "Reading your meetings…";
     const list = el(
       "div",
       {
@@ -1078,14 +1203,16 @@ export class MeetingPage implements Page {
         "aria-keyshortcuts": "ArrowUp ArrowDown Enter",
       },
       ...(groups.length > 0
-        ? groups.map((group, at) =>
-            el(
+        ? groups.map((group, at) => {
+            const made = el(
               "div",
               { class: "m-group", role: "group", "aria-labelledby": `m-group-${at}` },
               el("div", { class: "m-group-label", id: `m-group-${at}` }, group.label),
               ...group.rows,
-            ),
-          )
+            );
+            if (moving?.group === at) moveRow(moving, made);
+            return made;
+          })
         : [
             // A list that could not be read is not an empty one: the problem over it says so.
             this.problem && this.meetings.length === 0 ? null : el("p", { class: "home-empty" }, empty),
@@ -1113,7 +1240,7 @@ export class MeetingPage implements Page {
   /** The meetings the list shows: the folder's, or all, that match the filter. */
   private filtered(): MeetingRow[] {
     const filter = this.filter.value;
-    return this.listed().filter((meeting) => matchesFilter(meeting, filter));
+    return this.inView().filter((meeting) => matchesFilter(meeting, filter));
   }
 
   /** The page of the meeting recording (`live-page.ts`), or of one stopped, until its write-up
@@ -1205,8 +1332,9 @@ export class MeetingPage implements Page {
         },
         copySummary: () => void this.copy(summary, "The summary is copied."),
         again: () => void this.again(),
+        redoing: this.redoing !== null,
         more: (event, button) =>
-          deleteMenu(event, { id: writeup.id, title: writeup.title, busy: busyWith(writeup.status, !!writeup.writing) }, () => this.deleted(writeup.id, writeup.title), button),
+          deleteMenu(event, { id: writeup.id, title: writeup.title, busy: busyWith(writeup.status, !!writeup.writing) }, () => this.deleted(writeup.id, writeup.title), (why) => this.say(why), button),
         tick: (index, done) => void this.tick(writeup.id, index, done),
         name: (speaker) => this.name(speaker),
         playFrom: (seconds) => this.player.playFrom(seconds),
@@ -1270,6 +1398,7 @@ export class MeetingPage implements Page {
   /** The top's button: Record, or back to the call while one records. */
   private recordCall(): HTMLButtonElement {
     const made = el("button", { type: "button", ...tip("Record a meeting", "Ctrl+R") }, el("i", { "aria-hidden": "true" }), "Record a call");
+    made.disabled = this.starting;
     made.addEventListener("click", () => void this.record());
     return made;
   }
@@ -1286,6 +1415,7 @@ export class MeetingPage implements Page {
   private recordButton(): HTMLButtonElement {
     const made = headButton(RECORD_DOT, "Record", () => void this.record());
     setTip(made, "Record a meeting", "Ctrl+R");
+    made.disabled = this.starting;
     return made;
   }
 
@@ -1304,7 +1434,7 @@ export class MeetingPage implements Page {
     field.addEventListener("input", () => (naming.typed = field.value));
     const close = () => {
       this.naming = null;
-      this.draw();
+      leave(back, () => back.remove());
     };
     const form = el(
       "form",
@@ -1317,7 +1447,7 @@ export class MeetingPage implements Page {
         offered.addEventListener("click", () => void this.saveName(name));
         return offered;
       }),
-      el("div", { class: "form-buttons" }, el("button", { type: "submit", class: "go" }, "Name them"), keyed("Cancel", "esc", close)),
+      el("div", { class: "form-buttons" }, el("button", { type: "submit", class: "btn main" }, "Name them"), keyed("Cancel", "esc", close)),
     );
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1331,12 +1461,23 @@ export class MeetingPage implements Page {
         close();
       } else keepTab(event, form);
     });
-    const back = el("div", { class: "sheet-back" }, form);
+    const back = shownAt(el("div", { class: "sheet-back" }, form), naming.at);
     back.addEventListener("click", (event) => {
       if (event.target === back) close();
     });
     return back;
   }
+}
+
+/** How tall a row and its week's group are, to close or open either. */
+type Tall = { row: number; group: number };
+
+/** Closes or opens a row: with its week's label, when it is the only one there. */
+function moveRow({ row, how, at, tall }: { row: HTMLElement; how: "closing" | "opening"; at: number; tall: Tall }, group: HTMLElement) {
+  const alone = group.querySelectorAll(".row").length === 1;
+  const part = shownAt(alone ? group : row, at);
+  part.classList.add(how);
+  part.style.setProperty("--tall", `${alone ? tall.group : tall.row}px`);
 }
 
 /** Local midnight of the day `key` (`YYYY-MM-DD`). */
@@ -1349,7 +1490,7 @@ function keyMs(key: string): number {
 const RECORD_DOT = "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z";
 
 function headButton(path: string | null, label: string, act: () => void): HTMLButtonElement {
-  const made = el("button", { type: "button", class: "head-button" }, path ? icon([path]) : null, label);
+  const made = el("button", { type: "button", class: "btn" }, path ? icon([path]) : null, label);
   made.addEventListener("click", act);
   return made;
 }

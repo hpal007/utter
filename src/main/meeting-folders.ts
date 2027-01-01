@@ -8,6 +8,7 @@ import { ask } from "./ask";
 import { placeMenu } from "./controls";
 import { el, icon } from "./el";
 import { focusBack, keepTab } from "./focus";
+import { leave } from "./motion";
 import type { Folder } from "../bindings";
 import "./meeting-delete.css";
 import "./meeting-folders.css";
@@ -40,7 +41,7 @@ function showMenu(menu: HTMLElement, anchor: HTMLElement): () => void {
     if (!menu.contains(seen.target as Node)) close();
   };
   const close = () => {
-    menu.remove();
+    leave(menu, () => menu.remove());
     document.removeEventListener("mousedown", away, true);
     window.removeEventListener("blur", close);
     window.removeEventListener("resize", close);
@@ -94,7 +95,14 @@ export function folderMenu(
     return made;
   };
   const name = el("input", { type: "text", class: "folder-name-field", placeholder: "Folder name", "aria-label": "New folder's name", maxlength: "40" });
-  const adding = el("div", { class: "folder-new", hidden: true }, icon([FOLDER]), name);
+  const add = el("button", { type: "button", class: "btn small" }, "Add");
+  const adding = el("div", { class: "folder-new", hidden: true }, icon([FOLDER]), name, add);
+  const addIt = () => {
+    if (!name.value.trim()) return name.focus();
+    close();
+    choose({ name: name.value.trim() });
+  };
+  add.addEventListener("click", addIt);
   const newRow = el("button", { type: "button", class: "menu-row", role: "menuitem" }, icon([PLUS]), el("span", { class: "grow" }, "New folder…"));
   newRow.addEventListener("click", () => {
     newRow.hidden = true;
@@ -104,8 +112,7 @@ export function folderMenu(
   name.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && name.value.trim()) {
       event.preventDefault();
-      close();
-      choose({ name: name.value.trim() });
+      addIt();
     }
   });
   const manageRow = el("button", { type: "button", class: "menu-row", role: "menuitem" }, icon([PENCIL]), el("span", { class: "grow" }, "Manage folders…"));
@@ -142,7 +149,7 @@ export function manageFolders(folders: Folder[], changed: (said: string) => Prom
   open?.close();
   const list = el("div", { class: "folders-list" });
   const problem = el("p", { class: "delete-problem", role: "alert" });
-  const done = el("button", { type: "button", class: "delete-cancel" }, "Done");
+  const done = el("button", { type: "button", class: "btn" }, "Done");
   const dialog = el(
     "div",
     { class: "delete-dialog folders-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "folders-title" },
@@ -154,7 +161,7 @@ export function manageFolders(folders: Folder[], changed: (said: string) => Prom
   const back = el("div", { class: "delete-back" }, dialog);
   const giveBack = focusBack();
   const close = () => {
-    back.remove();
+    leave(back, () => back.remove());
     if (open?.element === back) open = null;
     giveBack();
   };
@@ -165,39 +172,52 @@ export function manageFolders(folders: Folder[], changed: (said: string) => Prom
     if (now.length === 0) close();
     else draw(now);
   };
+  /** Saves the name being typed, if one is; whether there is nothing left unsaved. */
+  let saveName: (() => Promise<boolean>) | null = null;
   const draw = (shown: Folder[]) => {
+    saveName = null;
     list.replaceChildren(
       ...shown.map((folder) => {
-        const rename = el("button", { type: "button", class: "folder-act" }, "Rename");
-        const remove = el("button", { type: "button", class: "folder-act" }, "Delete");
+        const rename = el("button", { type: "button", class: "btn small plain" }, "Rename");
+        const remove = el("button", { type: "button", class: "btn small plain" }, "Delete");
         const line = el("div", { class: "folder-line" }, icon([FOLDER]), el("span", { class: "folder-line-name" }, folder.name), el("span", { class: "folder-line-count" }, String(folder.meetings)), rename, remove);
         rename.addEventListener("click", () => {
           const field = el("input", { type: "text", class: "folder-name-field", value: folder.name, "aria-label": `New name for ${folder.name}`, maxlength: "40" });
           line.replaceChildren(icon([FOLDER]), field);
           field.focus();
           field.select();
-          field.addEventListener("keydown", async (event) => {
+          const save = async () => {
+            // One rename at a time: a second Enter meanwhile would find no folder by the old name.
+            if (field.readOnly) return false;
+            if (field.value.trim() === folder.name) {
+              draw(shown);
+              return true;
+            }
+            field.readOnly = true;
+            const answer = await ask<string>({ cmd: "folders.rename", args: { name: folder.name, new_name: field.value } });
+            if (answer.ok) await after(answer.data);
+            else {
+              problem.textContent = answer.error;
+              field.readOnly = false;
+            }
+            return answer.ok;
+          };
+          saveName = save;
+          field.addEventListener("keydown", (event) => {
             if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();
               draw(shown);
-            } else if (event.key === "Enter" && !field.readOnly) {
+            } else if (event.key === "Enter") {
               event.preventDefault();
-              // One rename at a time: a second Enter meanwhile would find no folder by the old name.
-              field.readOnly = true;
-              const answer = await ask<string>({ cmd: "folders.rename", args: { name: folder.name, new_name: field.value } });
-              if (answer.ok) await after(answer.data);
-              else {
-                problem.textContent = answer.error;
-                field.readOnly = false;
-              }
+              void save();
             }
           });
         });
         remove.addEventListener("click", () => {
           const left = folder.meetings === 1 ? "1 meeting is" : `${folder.meetings} meetings are`;
-          const cancel = el("button", { type: "button", class: "delete-cancel" }, "Cancel");
-          const go = el("button", { type: "button", class: "delete-go" }, "Delete");
+          const cancel = el("button", { type: "button", class: "btn small" }, "Cancel");
+          const go = el("button", { type: "button", class: "btn small main" }, "Delete");
           cancel.addEventListener("click", () => draw(shown));
           go.addEventListener("click", async () => {
             go.disabled = true;
@@ -219,7 +239,10 @@ export function manageFolders(folders: Folder[], changed: (said: string) => Prom
       }),
     );
   };
-  done.addEventListener("click", close);
+  done.addEventListener("click", async () => {
+    // A name still being typed is kept; one refused stays open with why.
+    if (!saveName || (await saveName())) close();
+  });
   back.addEventListener("mousedown", (event) => {
     if (event.target === back) close();
   });

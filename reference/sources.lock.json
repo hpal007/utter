@@ -121,15 +121,15 @@
   },
   "reqwest": {
     "repo": "seanmonstar/reqwest",
-    "ref": "v0.13.5",
-    "commit": "de55373434f07f42926599dbb5a88550d8e55112",
-    "pinned": "2026-10-12"
+    "ref": "v0.13.6",
+    "commit": "a2c30e4c23248aff9177afd8a5e82ea5f5153c4c",
+    "pinned": "2026-12-30"
   },
   "rubato": {
     "repo": "HEnquist/rubato",
-    "ref": "v5.1.0",
-    "commit": "f8711e2252a419a8f61d5dfe378c9f0da6b2ba7e",
-    "pinned": "2026-11-14"
+    "ref": "v5.2.0",
+    "commit": "f947698e3624d45b12f08fd77171ed780f009964",
+    "pinned": "2026-12-30"
   },
   "rusqlite": {
     "repo": "rusqlite/rusqlite",
@@ -217,9 +217,9 @@
   },
   "tauri-nspanel": {
     "repo": "ahkohd/tauri-nspanel",
-    "ref": "v2.1.1",
-    "commit": "ef6e3090a6083c653955ca0b6e7f6c6ae1453d40",
-    "pinned": "2026-10-29"
+    "ref": "v2.1.3",
+    "commit": "6990077be81da5c319a63c62d922779e3021e7f4",
+    "pinned": "2026-12-30"
   },
   "tauri-plugin-macos-permissions": {
     "repo": "ayangweb/tauri-plugin-macos-permissions",
@@ -271,9 +271,9 @@
   },
   "vite-docs": {
     "repo": "vitejs/vite",
-    "ref": "v8.4.3",
-    "commit": "412beba8e32b3815dc34e9c8c02443d390774ab0",
-    "pinned": "2026-12-15"
+    "ref": "v8.4.6",
+    "commit": "b7d48ab6fa701064221b49f1fb1c4bd653b5af9b",
+    "pinned": "2026-12-30"
   },
   "wasapi-rs": {
     "repo": "HEnquist/wasapi-rs",

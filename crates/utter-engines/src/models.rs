@@ -648,6 +648,8 @@ fn install(
             ));
         }
         fs::write(inner.join(PACKAGE_HASH_FILE), format!("{}\n", spec.sha256)).map_err(disk)?;
+        // The folder's name alone says the model is in, so its files are on the disk before it.
+        sync_files(&inner).map_err(disk)?;
         let dest = model_dir(root, spec);
         if !dest.exists() {
             return fs::rename(&inner, &dest).map_err(disk);
@@ -664,6 +666,25 @@ fn install(
     });
     let _ = fs::remove_dir_all(&staging);
     result
+}
+
+/// Has the disk store every file under `dir`.
+fn sync_files(dir: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            sync_files(&entry.path())?;
+        } else if kind.is_file() {
+            // Windows syncs only a file opened for writing.
+            File::options()
+                .read(true)
+                .write(cfg!(windows))
+                .open(entry.path())?
+                .sync_all()?;
+        }
+    }
+    Ok(())
 }
 
 /// Unpacks the `.tar.bz2` at `archive` into `dest`.

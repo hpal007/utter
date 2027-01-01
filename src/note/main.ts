@@ -8,6 +8,7 @@
  * (`meetings.ts`); the pop-up never writes a meeting.
  */
 import "../overlay/tokens.css";
+import "../overlay/motion.css";
 import "./Note.css";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type DayMeetingNotes, type DayNote } from "../bindings";

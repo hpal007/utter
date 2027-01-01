@@ -5,7 +5,9 @@
  * whenever the window is focused.
  */
 import "../overlay/tokens.css";
+import "../overlay/motion.css";
 import "./Main.css";
+import "../overlay/button.css";
 import { listen } from "@tauri-apps/api/event";
 import { followTheme } from "../overlay/look";
 import { CommandK } from "./cmdk";
@@ -15,9 +17,13 @@ import { HistoryPage } from "./history";
 import { everyPage, KeysSheet, typing } from "./keys";
 import { MeetingPage } from "./meeting";
 import type { Page } from "./page";
+import { ask } from "./ask";
+import { WAIT_MS } from "./controls";
+import { arrive } from "./motion";
 import { SETTINGS_KEYS, Settings, settingsIndex, type SectionId } from "./settings";
 import { takeDictation } from "./typed";
 import { WordsPage } from "./words";
+import "./motion.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("main.html has no #root");
@@ -39,6 +45,7 @@ const settings = new Settings({
     settingsButton.setAttribute("aria-pressed", open ? "true" : "false");
     // Settings has no path: the lit gear says it is open.
     fill(pageName, open ? null : (pages[current].crumb ?? null));
+    if (!open) arrive(pages[current].root, "up");
   },
   writing: words,
 });
@@ -117,10 +124,22 @@ const commandK = new CommandK({
     show(pageNamed("meeting"));
     void meeting.record();
   },
-  stopMeeting: () => void meeting.stop(),
+  stopMeeting: () => {
+    // Its page says whether it stopped.
+    show(pageNamed("meeting"));
+    void meeting.stop();
+  },
+  addNote: async () => {
+    const answer = await ask({ cmd: "note.open" });
+    if (answer.ok) return;
+    show(pageNamed("meeting"));
+    meeting.tell(answer.error);
+  },
   settings: settingsIndex,
 });
 const body = el("main", { class: "body" });
+/** How far each part of the page left was scrolled: a page taken out of the window forgets it. */
+const scrolled = new Map<Element, number>();
 
 /** The gear's icon, and Search's (icons on a 24-unit grid). */
 const GEAR = [
@@ -157,6 +176,9 @@ function drawBadges() {
 }
 window.setInterval(drawBadges, 500);
 
+/** What is raised under the tab of the page shown (`lightTabs`). */
+const thumb = el("span", { class: "top-thumb none", "aria-hidden": "true" });
+
 /** The gear opens Settings, and closes it again while it is open. */
 const settingsButton = iconButton("Settings", GEAR, () => (settings.open ? settings.close() : settings.show()));
 /** Search at the top bar's right end, which opens ⌘K. */
@@ -184,7 +206,7 @@ fill(
       el(
         "header",
         { class: "top", "data-tauri-drag-region": true },
-        el("div", { class: "top-tabs", role: "tablist", "aria-label": "Pages" }, ...tabs),
+        el("div", { class: "top-tabs", role: "tablist", "aria-label": "Pages" }, thumb, ...tabs),
         pageName,
         el("span", { class: "grow", "data-tauri-drag-region": true }),
         searchButton,
@@ -206,19 +228,40 @@ function iconButton(label: string, paths: string[], act: () => void): HTMLButton
 }
 
 
-/** Shows the page at `index`. */
+/** Counts the pages shown, so one that waited to be read is dropped when another was asked for. */
+let turns = 0;
+
+/** Shows the page at `index`. The page before stays until what the new one shows is read, or for
+ * `WAIT_MS` when that is slow. */
 function show(index: number) {
   if (index < 0 || index >= pages.length) return;
+  if (index !== current) {
+    for (const part of pages[current].root.querySelectorAll("*")) if (part.scrollTop > 0) scrolled.set(part, part.scrollTop);
+    pages[current].hidden();
+  }
+  current = index;
   // A page asked for (a digit, the menu bar, `utter --page`) is shown in Settings' place.
   if (settings.open) settings.close();
-  if (index !== current) pages[current].hidden();
-  current = index;
   lightTabs();
   // The top bar shows the path above the page (a meeting's "Meetings"), never the page's own
   // name: its header says that.
   fill(pageName, pages[index].crumb);
-  fill(body, pages[index].root);
-  pages[index].shown();
+  const page = pages[index];
+  const turn = ++turns;
+  // The first page is there when the window opens.
+  const moved = body.childElementCount > 0 && (!body.contains(page.root) || page.root.classList.contains("waiting"));
+  const reading = page.firstRead?.() ?? null;
+  if (reading) {
+    // Laid out but not seen, so it can be scrolled as it is drawn.
+    page.root.classList.add("waiting");
+    if (!page.root.isConnected) body.append(page.root);
+  } else place(page, moved);
+  page.shown();
+  if (reading) {
+    void Promise.race([reading, new Promise((done) => window.setTimeout(done, WAIT_MS))]).then(() => {
+      if (turn === turns) place(page, moved);
+    });
+  }
   try {
     localStorage.setItem(LAST_PAGE, pages[index].title.toLowerCase());
   } catch {
@@ -226,8 +269,43 @@ function show(index: number) {
   }
 }
 
+/** Puts `page` in the window alone; it comes in when it was not the one there. */
+function place(page: Page, moved: boolean) {
+  page.root.classList.remove("waiting");
+  if (body.childElementCount !== 1 || body.firstElementChild !== page.root) {
+    fill(body, page.root);
+    for (const [part, top] of scrolled) {
+      if (page.root.contains(part)) part.scrollTop = top;
+      // Put back, or drawn anew since.
+      if (page.root.contains(part) || !pages.some((other) => other.root.contains(part))) scrolled.delete(part);
+    }
+  }
+  if (moved) arrive(page.root, "up");
+}
+
+/** The tab the thumb is under, none (-1) while Settings is open. */
+let thumbAt = -1;
+
+/** Puts the thumb under the tab of the page shown: it slides there from another tab, and only
+ * appears coming back from Settings. */
+function placeThumb() {
+  const at = settings.open ? -1 : current;
+  if (at !== thumbAt) {
+    thumb.classList.toggle("slides", at >= 0 && thumbAt >= 0);
+    thumb.classList.toggle("none", at < 0);
+    thumbAt = at;
+  }
+  if (at < 0) return;
+  thumb.style.width = `${tabs[current].offsetWidth}px`;
+  thumb.style.translate = `${tabs[current].offsetLeft}px 0`;
+}
+// The meeting's clock widens its tab.
+const tabsWidth = new ResizeObserver(placeThumb);
+for (const tab of tabs) tabsWidth.observe(tab);
+
 /** Raises the tab of the page shown, none while Settings is (the gear is lit instead). */
 function lightTabs() {
+  placeThumb();
   tabs.forEach((tab, i) => {
     const on = i === current && !settings.open;
     tab.classList.toggle("on", on);
@@ -331,6 +409,7 @@ void listen<string>("show-page", (event) => {
   if (id) void meeting.open(id);
 });
 // Back from System Settings, or after `utter` in a terminal: ask again.
+window.addEventListener("blur", () => settings.stopCapture());
 window.addEventListener("focus", () => {
   // `utter folders` or `utter meeting file` may have changed them meanwhile.
   void meeting.readFolders();

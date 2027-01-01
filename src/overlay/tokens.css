@@ -9,7 +9,7 @@
 
   /* Ink: words, then secondary words and clocks, then what is out of reach; an icon's tint. */
   --ink: rgb(0 0 0 / 0.85);
-  --ink-2: rgb(0 0 0 / 0.45);
+  --ink-2: rgb(0 0 0 / 0.55);
   --ink-3: rgb(0 0 0 / 0.32);
   --icon: rgb(0 0 0 / 0.65);
 
@@ -23,12 +23,13 @@
   --thumb: #ffffff;
   --well: rgb(0 0 0 / 0.06);
 
-  /* What a mark says: ready, recording, wants a look, went wrong, and a link or the choice. */
-  --ok: #248a3d;
-  --rec: #ff3b30;
+  /* What a mark says: ready, recording, wants a look, went wrong, and a link or the choice. Read
+     as small words too (4.5:1 on their ground; recording, on the tab raised). */
+  --ok: #1f7f37;
+  --rec: #d70015;
   --attention: #e07b00;
-  --problem: #ff383c;
-  --link: #007aff;
+  --problem: #d70015;
+  --link: #0a6fe0;
   /* Words and a thumb on a coloured fill. */
   --on-colour: #ffffff;
 
@@ -48,6 +49,8 @@
   --sheet: #ffffff;
   --scrim: rgb(0 0 0 / 0.25);
   --selected: rgb(0 0 0 / 0.07);
+  /* A row while it is pressed. */
+  --press: rgb(0 0 0 / 0.1);
   /* Settings' fills and outlined fields, a switch when off, the segment picked, a small grey chip,
      and a check's dot when it passes or fails. */
   --fill: #f4f4f5;
@@ -75,19 +78,38 @@
     sans-serif;
   --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont,
     "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  /* Type: primary 13, secondary 11. */
-  --text: 13px;
-  --text-small: 11px;
+  /* Type: eight sizes, each with one job; no other size is used, but in the circle, whose words
+     are drawn to fit it. Tiny: keys, tags, badges, a chart's numbers. Small: the gray lines under
+     rows. Interface: buttons, fields, card text. Reading: what you read, transcripts, lists, notes.
+     Section: headings inside a page, dialog titles, a long dictation. Title: Settings' sections, a
+     dictation, a call's outcome. Page: a page's one big heading, and the same in a narrow window
+     and in onboarding. */
+  --t-tiny: 11px;
+  --t-small: 12px;
+  --t-ui: 13px;
+  --t-read: 14px;
+  --t-section: 15px;
+  --t-title: 22px;
+  --t-page: 36px;
+  --t-page-narrow: 28px;
 
-  /* Shape: a row's corners and padding. */
+  /* Shape: the corners of what you click or type in, and a row's corners and padding. */
+  --r-control: 8px;
   --radius-row: 6px;
   --row-pad: 5px 8px;
+
+  /* Movement (motion.css): a press, what is small or closing, and what opens or moves; one curve
+     for all of it, the banner's. */
+  --t-press: 80ms;
+  --t-quick: 120ms;
+  --t-move: 200ms;
+  --curve: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --ink: rgb(255 255 255 / 0.85);
-    --ink-2: rgb(255 255 255 / 0.45);
+    --ink-2: rgb(255 255 255 / 0.5);
     --ink-3: rgb(255 255 255 / 0.32);
     --icon: rgb(255 255 255 / 0.65);
     --hover: rgb(255 255 255 / 0.11);
@@ -97,10 +119,10 @@
     --thumb: rgb(255 255 255 / 0.25);
     --well: rgb(255 255 255 / 0.1);
     --ok: #30d158;
-    --rec: #ff453a;
+    --rec: #ff9a92;
     --attention: #ff9f0a;
-    --problem: #ff4245;
-    --link: #0a84ff;
+    --problem: #ff5a5c;
+    --link: #3d9bff;
     --ground: #2b2b2d;
     --page: #1f1f1f;
     --box: rgb(255 255 255 / 0.04);
@@ -110,6 +132,7 @@
     --sheet: #262628;
     --scrim: rgb(0 0 0 / 0.45);
     --selected: rgb(255 255 255 / 0.09);
+    --press: rgb(255 255 255 / 0.14);
     --fill: #2e2e31;
     --field: #343437;
     --field-line: #45454a;
@@ -127,7 +150,7 @@
 
 :root[data-theme="dark"] {
   --ink: rgb(255 255 255 / 0.85);
-  --ink-2: rgb(255 255 255 / 0.45);
+  --ink-2: rgb(255 255 255 / 0.5);
   --ink-3: rgb(255 255 255 / 0.32);
   --icon: rgb(255 255 255 / 0.65);
   --hover: rgb(255 255 255 / 0.11);
@@ -137,10 +160,10 @@
   --thumb: rgb(255 255 255 / 0.25);
   --well: rgb(255 255 255 / 0.1);
   --ok: #30d158;
-  --rec: #ff453a;
+  --rec: #ff9a92;
   --attention: #ff9f0a;
-  --problem: #ff4245;
-  --link: #0a84ff;
+  --problem: #ff5a5c;
+  --link: #3d9bff;
   --ground: #2b2b2d;
   --page: #1f1f1f;
   --box: rgb(255 255 255 / 0.04);
@@ -150,6 +173,7 @@
   --sheet: #262628;
   --scrim: rgb(0 0 0 / 0.45);
   --selected: rgb(255 255 255 / 0.09);
+  --press: rgb(255 255 255 / 0.14);
   --fill: #2e2e31;
   --field: #343437;
   --field-line: #45454a;
@@ -167,7 +191,7 @@
 body {
   margin: 0;
   color: var(--ink);
-  font: 400 var(--text) / 1.38 var(--font-ui);
+  font: 400 var(--t-ui) / 1.38 var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -178,7 +202,7 @@ body {
 :root[data-surface="window"] {
   --ink: #1a1a1a;
   --ink-2: #666666;
-  --ink-3: #9a9a9a;
+  --ink-3: #8a8a8a;
   --icon: #3c3c3c;
   --hover: rgb(0 0 0 / 0.045);
   --separator: #e5e5e7;
@@ -190,7 +214,6 @@ body {
   --scrim: rgb(0 0 0 / 0.22);
   /* Said in small words here, so dark enough to read on white (4.5:1). */
   --attention: #a85800;
-  --problem: #d70015;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -207,7 +230,6 @@ body {
     --btn: #2c2c2e;
     --scrim: rgb(0 0 0 / 0.5);
     --attention: #ff9f0a;
-    --problem: #ff4245;
   }
 }
 
@@ -224,7 +246,6 @@ body {
   --btn: #2c2c2e;
   --scrim: rgb(0 0 0 / 0.5);
   --attention: #ff9f0a;
-  --problem: #ff4245;
 }
 
 :root[data-surface="window"] body {
@@ -237,7 +258,7 @@ body {
 :root[data-surface="note"] {
   --ink: #1a1a1a;
   --ink-2: #666666;
-  --ink-3: #9a9a9a;
+  --ink-3: #8a8a8a;
   --icon: #3c3c3c;
   --border: rgb(0 0 0 / 0.14);
 }

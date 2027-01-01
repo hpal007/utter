@@ -1,0 +1,31 @@
+/* How a button answers the pointer, on every page but the overlay's: its colours change over a
+   moment, and it gives a little while pressed. A button that is only words dims in place of
+   shrinking; a row's press is its ground (`main/motion.css`). `scale` is its own property, so a
+   button placed by `transform` stays where it is. */
+button {
+  transition:
+    background-color var(--t-quick) ease-out,
+    border-color var(--t-quick) ease-out,
+    color var(--t-quick) ease-out,
+    opacity var(--t-quick) ease-out,
+    filter var(--t-quick) ease-out,
+    scale var(--t-quick) var(--curve);
+}
+
+button:active:not(:disabled) {
+  scale: 0.96;
+  transition-duration: var(--t-press);
+}
+
+button:is(.link-button, .inline-link, .settings-part, .settings-health, .folder-tab, .who, .play-from, .writeup-swap, .ob-link, .ob-back, .note-meeting-open, [role="tab"]):active:not(:disabled) {
+  scale: none;
+  opacity: 0.6;
+}
+
+/* Reduce Motion: the colours still change, nothing changes size. */
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) {
+    scale: none;
+    opacity: 0.7;
+  }
+}

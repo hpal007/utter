@@ -249,6 +249,15 @@ pub fn models(base_url: &str) -> Option<String> {
     normalized(base_url).map(|b| format!("{b}/models"))
 }
 
+/// Where a provider checks a key on its own, for one whose `/models` answers without a good key:
+/// OpenRouter's `<base>/key`.
+pub fn key_check(base_url: &str) -> Option<String> {
+    Url::parse(base_url)
+        .and_then(|url| url.host)
+        .is_some_and(|host| host.eq_ignore_ascii_case("openrouter.ai"))
+        .then(|| format!("{base_url}/key"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,6 +326,11 @@ mod tests {
             models("https://openrouter.ai/api/v1").as_deref(),
             Some("https://openrouter.ai/api/v1/models")
         );
+        assert_eq!(
+            key_check("https://openrouter.ai/api/v1").as_deref(),
+            Some("https://openrouter.ai/api/v1/key")
+        );
+        assert_eq!(key_check("https://api.groq.com/openai/v1"), None);
     }
 
     #[test]

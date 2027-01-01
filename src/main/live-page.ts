@@ -32,8 +32,9 @@ export function drawLivePage(root: HTMLElement, live: Live, parts: LiveParts) {
   const recording = live.phase === "recording";
   words.scrolled();
   words.sync(live);
-  const transcript = el("div", { class: "live-lines", role: "region", "aria-label": "Transcript", tabindex: "0" }, ...turns(live, words));
-  const jump = el("button", { type: "button", class: "live-jump" }, "Back to now");
+  const transcript = el("div", { class: "live-lines", role: "region", "aria-label": "Transcript", tabindex: "0" });
+  drawTurns(transcript, live, words);
+  const jump = el("button", { type: "button", class: "btn main small live-jump" }, "Back to now");
   root.replaceChildren(
     el(
       "div",
@@ -64,7 +65,7 @@ export function drawLivePage(root: HTMLElement, live: Live, parts: LiveParts) {
 function heading(live: Live, parts: LiveParts): HTMLElement {
   const recording = live.phase === "recording";
   const title = orUntitled(live.title);
-  const stop = el("button", { type: "button", class: "day-button live-stop", ...tip("Stop the recording", "Ctrl+S"), "aria-keyshortcuts": "ctrl+s" }, el("i", { "aria-hidden": "true" }), "Stop");
+  const stop = el("button", { type: "button", class: "btn main live-stop", ...tip("Stop the recording", "Ctrl+S"), "aria-keyshortcuts": "ctrl+s" }, el("i", { "aria-hidden": "true" }), "Stop");
   stop.addEventListener("click", parts.stop);
   return el(
     "header",
@@ -95,20 +96,61 @@ export function stateLine(live: Pick<Live, "phase" | "app" | "failure">): string
   }
 }
 
-/** The transcript's rows, a speaker named once for the lines they say one after another. */
-function turns(live: Live, words: LiveWords): HTMLElement[] {
-  const rows: HTMLElement[] = [];
-  let last = "";
-  const row = (key: string, who: string, at: string, text: string) => {
-    const same = who === last;
-    last = who;
-    rows.push(el("div", { class: same ? "live-turn same" : "live-turn" }, el("span", { class: "who", ...tip(who) }, same ? "" : who), words.words(key, text), el("span", { class: "at" }, at)));
-  };
+/** A row of the transcript: the line `key` (`you` and `them` are what each side is saying now),
+ * with the speaker named once for the lines they say one after another. */
+export interface Turn {
+  key: string;
+  who: string;
+  same: boolean;
+  at: string;
+  text: string;
+}
+
+export function turnsOf(live: Pick<Live, "lines" | "saying">): Turn[] {
+  const rows: Turn[] = [];
+  const row = (key: string, who: string, at: string, text: string) => rows.push({ key, who, same: who === rows.at(-1)?.who, at, text });
   live.lines.forEach((line, i) => row(String(i), line.you ? "You" : (line.name ?? "Them"), timestamp(line.at), line.text));
   if (live.saying.you) row("you", "You", "now", live.saying.you);
   if (live.saying.them) row("them", "Them", "now", live.saying.them);
-  if (rows.length > 0) return rows;
-  return [el("p", { class: "live-empty" }, live.phase === "recording" ? "Listening. Words appear here as they are said." : "Nothing was said.")];
+  return rows;
+}
+
+/** What a row shows, by which one already drawn is known to be still right. The words being said
+ * are left out: they flow into the row there is. */
+export function turnSign(turn: Turn): string {
+  return JSON.stringify([turn.key, turn.who, turn.same, turn.at, turn.key === "you" || turn.key === "them" ? null : turn.text]);
+}
+
+/** Draws into `box` only the rows that changed, so text selected in the others stays selected. */
+function drawTurns(box: HTMLElement, live: Live, words: LiveWords) {
+  const turns = turnsOf(live);
+  if (turns.length === 0) {
+    box.replaceChildren(el("p", { class: "live-empty" }, live.phase === "recording" ? "Listening. Words appear here as they are said." : "Nothing was said."));
+    return;
+  }
+  turns.forEach((turn, i) => {
+    const there = box.children[i] as HTMLElement | undefined;
+    const sign = turnSign(turn);
+    if (there?.dataset.sign === sign) return;
+    const { who, same, at, key, text } = turn;
+    const row = el("div", { class: same ? "live-turn same" : "live-turn", "data-sign": sign }, el("span", { class: "who", ...tip(who) }, same ? "" : who), words.words(key, text), el("span", { class: "at" }, at));
+    if (there) there.replaceWith(row);
+    else box.append(row);
+  });
+  while (box.children.length > turns.length) box.lastElementChild?.remove();
+}
+
+/** Takes new words into the page already drawn in `root`, leaving its buttons and fields as they
+ * are: one replaced between a press and its release would not be clicked. False when the page is
+ * not there. */
+export function updateLiveWords(root: HTMLElement, live: Live, words: LiveWords): boolean {
+  const box = root.querySelector<HTMLElement>(".live-lines");
+  if (!box) return false;
+  words.scrolled();
+  words.sync(live);
+  drawTurns(box, live, words);
+  words.goOn();
+  return true;
 }
 
 function warning(text: string): HTMLElement {

@@ -14,7 +14,7 @@ const BAR = 54;
 
 /** The section, for `top`; `action` is its button (Record, or back to the call recording). */
 export function meetingsTop(top: DayTop, action: HTMLElement): HTMLElement {
-  action.classList.add("day-button");
+  action.classList.add("btn", "main", "day-button");
   return el(
     "section",
     { class: "day", "aria-label": "Today" },

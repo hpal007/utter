@@ -102,37 +102,6 @@ input.folder-name-field:focus {
   color: var(--ink);
 }
 
-.folder-line button {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: var(--r-control);
-  box-shadow: none;
-  font: 400 var(--t-small) / 1 var(--font-ui);
-}
-
-.folder-line button.folder-act {
-  border: 0;
-  background: none;
-  color: var(--ink-2);
-}
-
-.folder-line button.folder-act:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.folder-line button.delete-cancel {
-  border: 1px solid var(--field-line);
-  background: var(--field);
-  color: var(--ink);
-}
-
-.folder-line button.delete-go {
-  border: 1px solid var(--strong);
-  background: var(--strong);
-  color: var(--on-strong);
-}
-
 /* The series tick under the Folder row. */
 label.folder-series {
   display: flex;

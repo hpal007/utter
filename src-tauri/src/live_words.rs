@@ -1,5 +1,5 @@
 //! The words shown in the circle while an English dictation is spoken (speech.md, "TinyASR-Utter").
-//! They are only shown: what is typed is read whole once the key comes up. Their own thread asks the
+//! They are only shown: what is typed is read apart from them (`read_ahead`). Their own thread asks the
 //! model for them, so neither the recording nor the key waits for more than the stretch being heard.
 
 use crate::circle::{self, CircleWords};
@@ -72,13 +72,18 @@ impl LiveWords {
     pub fn allow(&self) {
         self.allowed.store(true, Ordering::Relaxed);
     }
+
+    /// The key was let go: no more words, so the read of what was said does not wait for them.
+    pub fn stop(&self) {
+        self.over.store(true, Ordering::Release);
+        // Wakes a thread that waits for audio.
+        let _ = self.audio.send(Vec::new());
+    }
 }
 
 impl Drop for LiveWords {
     fn drop(&mut self) {
-        self.over.store(true, Ordering::Release);
-        // Wakes a thread that waits for audio.
-        let _ = self.audio.send(Vec::new());
+        self.stop();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }

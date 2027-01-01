@@ -186,7 +186,7 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 /// A word lowercased, without its punctuation.
-fn plain(word: &str) -> String {
+pub(super) fn plain(word: &str) -> String {
     lowercased(word)
         .graphemes(true)
         .filter(|c| !is_punctuation_character(c))

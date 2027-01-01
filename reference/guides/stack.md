@@ -41,13 +41,13 @@ rules for each crate.
 | `tauri` / `tauri-build` | 2.13.1 / 2.8.1 | The app: the overlay window, IPC, bundling (features `macos-private-api`, `tray-icon` for the menu bar icon, and `protocol-asset` so the window plays a dictation's recording) |
 | `tauri-plugin-single-instance` | 2.5.5 | One running copy; a second launch opens the window |
 | `tauri-plugin-dialog` | 2.9.0 | The file picker for adding a cleanup model (`added_models.rs`). Moves with Tauri: both link gtk on Linux, and Cargo allows one version |
-| `tauri-nspanel` | 2.1.1 (crates.io) | The overlay as a non-activating panel on macOS |
+| `tauri-nspanel` | 2.1.3 (crates.io) | The overlay as a non-activating panel on macOS |
 | `tauri-specta` / `specta` / `specta-typescript` | =2.0.0-rc.30 / =2.0.0-rc.29 / 0.0.16 | TypeScript types generated from Rust commands and events. The 1.x line is for Tauri 1; pin the rc exactly (`=`), as Handy does |
 | **Audio** | | |
 | `cpal` | 0.18.2 | Microphone on both OSes |
 | `wasapi` | 0.28.0 | Windows per-process loopback, a meeting's far side; pinned `=0.28.0`; 0.25.0 fixed RUSTSEC-2026-0332 |
 | `objc2-core-audio` (+ `-types`) | 0.3.2 | macOS process taps |
-| `rubato` | 5.1.0 | Resampling to 16 kHz |
+| `rubato` | 5.2.0 | Resampling to 16 kHz |
 | `realfft` | 3.5.1 | The diarizer's log-mel front end; already in the tree through rubato |
 | `hound` | 3.5.1 | WAV |
 | webrtc-audio-processing (freedesktop source) | 2.1 | AEC3 echo cancelling for meetings, built by `tools/fetch_aec.py` with meson 1.12.1 and ninja 1.13.2 and called through a C shim; the Rust crate is not used: it needs bindgen, libclang and objcopy, and takes float frames where the canceller runs on 16-bit ones |
@@ -55,17 +55,17 @@ rules for each crate.
 | **Speech and models** | | |
 | `sherpa-onnx` | 2.0.3 | Nemotron streaming, Cohere Transcribe, Silero VAD, diarization, through ONNX Runtime |
 | `ort` | 2.0.0-rc.15 | Nemotron 3 Diarization's two graphs. `default-features = false` with `alternative-backend`: no download, no link of its own; `ort::set_api` is given the API of the ONNX Runtime 1.28.2 our sherpa-onnx build already links |
-| `reqwest` | 0.13.5 | HTTP: cloud providers, the local helper, downloads. 0.13 defaults to rustls on aws-lc; Utter uses `native-tls`, so a Windows build needs no NASM or C toolchain for TLS; `query`/`form` are opt-in features |
+| `reqwest` | 0.13.6 | HTTP: cloud providers, the local helper, downloads. 0.13 defaults to rustls on aws-lc; Utter uses `native-tls`, so a Windows build needs no NASM or C toolchain for TLS; `query`/`form` are opt-in features |
 | **OS edges** | | |
 | `handy-keys` | 0.3.6 | Hotkeys including modifier-only holds (Right Option / Right Alt) |
 | `windows` | 0.101.0 | Win32 and COM. Dependencies pull in 0.58 (handy-keys) and 0.62 (Tauri, cpal, wasapi) too; types from one version do not pass to another, so convert at the boundary |
 | `objc2`, `objc2-foundation`, `objc2-app-kit`, `objc2-core-graphics`, `objc2-core-foundation`, `objc2-av-foundation` | 0.6.5 / 0.3.2 | AppKit, event taps, permissions; Core Foundation types for Accessibility, whose functions are declared directly (`objc2-application-services` not used) |
 | **Storage and general** | | |
 | `rusqlite` (`bundled`) | 0.44.0 | History and meetings in SQLite; pinned `=0.44.0`, its bundled SQLite (3.55.0) so Windows needs no system copy |
-| `keyring` | 4.2.0 | API keys in Keychain / Credential Manager; `keyring-core` 1.1.0. v4 split the stores into separate crates; see [llm-cleanup.md](llm-cleanup.md) |
+| `keyring` | 4.2.0 | API keys in Keychain / Credential Manager; `keyring-core` 1.1.1. v4 split the stores into separate crates; see [llm-cleanup.md](llm-cleanup.md) |
 | `sha2` | 0.11.3 | Checking downloads |
 | `serde` / `serde_json` | 1.0.230 / 1.0.157 | Every file format and fixture |
-| `thiserror` | 2.0.21 | Errors; `anyhow` is not used |
+| `thiserror` | 2.0.27 | Errors; `anyhow` is not used |
 | `tracing` / `tracing-subscriber` | 0.1.45 / 0.3.24 | Logging |
 | `regex` | 1.13.2 | Text rules in `utter-core` (no look-around: rewrite those patterns by hand) |
 | `unicode-segmentation` / `unicode-normalization` | 1.14.0 / 0.1.26 | Grapheme clusters and canonical equivalence in the text rules |
@@ -92,8 +92,8 @@ hotkeys ([os-integration.md](os-integration.md)).
 | Package | Version |
 |---|---|
 | `@tauri-apps/api` / `@tauri-apps/cli` | 2.13.0 / 2.13.1 |
-| `vite` | 8.4.3 |
-| `typescript` | 7.0.2 (the native compiler) |
+| `vite` | 8.4.6 |
+| `typescript` | 7.1.2 (the native compiler) |
 | `vitest` | 5.1.2 |
 | `@types/node` | 26.6.12, the line of the Node installed (only for `vite.config.ts` and `vitest.config.ts`, through `tsconfig.node.json`) |
 

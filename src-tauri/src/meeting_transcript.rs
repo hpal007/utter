@@ -9,7 +9,7 @@
 //! each step, and idle sleep is held off from Stop to the end of the write-up.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -368,7 +368,11 @@ fn run(app: &AppHandle, asked: Asked) -> Result<MeetingRecord, String> {
     let _transcribing = Transcribing::mark(id);
     let mut record = read_record(&dir, id)?;
     if record.status == Status::Recording {
-        return Err("The meeting is still recording.".into());
+        if meetings.records_or_stops(id) {
+            return Err("The meeting is still recording.".into());
+        }
+        // Its record could not be written when it stopped, as on a full disk.
+        record = record.settled(None);
     }
     if record.audio_deleted_at.is_some() {
         return Err(AUDIO_DELETED.into());
@@ -435,15 +439,15 @@ fn run(app: &AppHandle, asked: Asked) -> Result<MeetingRecord, String> {
     Ok(record)
 }
 
-/// How the transcript went, into `record`: done, its write-up made again from here, the summary
-/// from before kept until a new one is written; or failed with why and the runs so far, the
+/// How the transcript went, into `record`: done, its write-up made again from here, the summary and
+/// filled-in notes from before kept until new ones are written; or failed with why and the runs so far, the
 /// write-up from before kept whole.
 fn transcribed(record: &mut MeetingRecord, made: Result<(), String>, runs: Vec<MeetingStageRun>) {
     match made {
         Ok(()) => {
-            let earlier = record.summary.take();
+            let (summary, notes) = (record.summary.take(), record.note_lines.clone());
             record.clear_write_up();
-            record.summary = earlier;
+            (record.summary, record.note_lines) = (summary, notes);
             record.status = Status::Done;
             record.failure = None;
         }
@@ -507,7 +511,7 @@ pub fn audio(app: &AppHandle, id: &str) -> Result<protocol::MeetingAudio, String
     let dir = meetings.folder();
     let id = resolve(dir, Some(id))?;
     let record = read_record(dir, &id)?;
-    if record.status == Status::Recording {
+    if record.status == Status::Recording && meetings.records_or_stops(&id) {
         return Err("It is still recording; it plays once it stops.".into());
     }
     if record.audio_deleted_at.is_some() {
@@ -702,7 +706,8 @@ fn transcribe(
             let port = helper.start(models_dir)?;
             Words::Qwen {
                 helper,
-                port,
+                port: AtomicU16::new(port),
+                models_dir,
                 context: qwen_words::context(terms),
             }
         }
@@ -804,7 +809,10 @@ fn transcribe(
 
     let mut recognition =
         MeetingStageRun::new(MeetingStage::Recognition, model.clone(), Outcome::Ran);
-    if you.is_empty() && them.is_empty() {
+    if mic_speech.is_empty() && system_speech.is_empty() {
+        // Nobody spoke: a speech model reading silence whole writes words nobody said.
+        recognition.note = Some("No speech was found in this call.".to_owned());
+    } else if you.is_empty() && them.is_empty() {
         // Each half read whole.
         let had_turns = !yours.is_empty() || !theirs.is_empty();
         you = whole(&words, &mic, transcript::YOU_ID)?;
@@ -896,7 +904,7 @@ fn transcribe(
 }
 
 /// The words of each of `turns` in `samples`, one text per turn.
-fn texts(words: &Words, turns: &[DiarizedTurn], samples: &[f32]) -> Result<Vec<String>, String> {
+fn texts(words: &Words, turns: &[DiarizedTurn], samples: &[i16]) -> Result<Vec<String>, String> {
     in_parallel(turns, words.readers(), |turn| {
         let range = slicing::turn_range(turn.start, turn.end, samples.len());
         Read(slicing::text(range, samples, words.limit(), |piece| {
@@ -928,7 +936,7 @@ fn with_words(turns: &[DiarizedTurn], texts: Vec<String>) -> Vec<TranscribedTurn
 fn read(
     words: &Words,
     turns: &[DiarizedTurn],
-    samples: &[f32],
+    samples: &[i16],
 ) -> Result<Vec<TranscribedTurn>, String> {
     Ok(with_words(turns, texts(words, turns, samples)?))
 }
@@ -950,7 +958,7 @@ impl EarlyReads {
         &mut self,
         words: &Words,
         settled: &[DiarizedTurn],
-        samples: &[f32],
+        samples: &[i16],
     ) -> Result<(), String> {
         let new: Vec<DiarizedTurn> = settled
             .iter()
@@ -975,7 +983,7 @@ impl EarlyReads {
         &mut self,
         words: &Words,
         turns: &[DiarizedTurn],
-        samples: &[f32],
+        samples: &[i16],
     ) -> Result<Vec<TranscribedTurn>, String> {
         let mut found: Vec<Option<String>> = turns.iter().map(|t| self.read_as(t)).collect();
         let unread: Vec<DiarizedTurn> = turns
@@ -1026,7 +1034,7 @@ fn carry_names(turns: &[transcript::LabeledTurn], record: &mut MeetingRecord) {
 /// probabilities as each of its steps is read, and stops it by answering false.
 fn far_side(
     models_dir: &Path,
-    samples: &[f32],
+    samples: &[i16],
     id: &str,
     named: &[&str],
     spans: &[screen_names::ScreenSpan],
@@ -1121,7 +1129,7 @@ pub(crate) fn meeting_model(
 }
 
 /// A half read whole as one turn, when it is long enough to read.
-fn whole(words: &Words, samples: &[f32], id: &str) -> Result<Vec<TranscribedTurn>, String> {
+fn whole(words: &Words, samples: &[i16], id: &str) -> Result<Vec<TranscribedTurn>, String> {
     if samples.len() < slicing::MINIMUM_SAMPLES {
         return Ok(Vec::new());
     }
@@ -1152,7 +1160,8 @@ enum Words<'a> {
     },
     Qwen {
         helper: &'a crate::meeting_words::WordsHelper,
-        port: u16,
+        port: AtomicU16,
+        models_dir: &'a Path,
         /// The terms, as Qwen's context text.
         context: Option<String>,
     },
@@ -1198,8 +1207,18 @@ impl Words<'_> {
             Words::Qwen {
                 helper,
                 port,
+                models_dir,
                 context,
-            } => helper.read(*port, piece, context.as_deref()),
+            } => helper
+                .read(port.load(Ordering::Relaxed), piece, context.as_deref())
+                .or_else(|why| {
+                    // One more try with the helper started afresh: an hour of reads is not lost to
+                    // one that stopped.
+                    tracing::warn!(why, "a piece not read; the helper is started again");
+                    let fresh = helper.restart(models_dir)?;
+                    port.store(fresh, Ordering::Relaxed);
+                    helper.read(fresh, piece, context.as_deref())
+                }),
         }
     }
 }
@@ -1229,7 +1248,7 @@ fn in_english(
     recognizer: &asr::Recognizer,
     hotwords: &asr::Hotwords,
     turns: &mut Vec<TranscribedTurn>,
-    samples: &[f32],
+    samples: &[i16],
 ) -> usize {
     let again: Vec<(usize, script::ReadAgain)> = turns
         .iter()
@@ -1361,6 +1380,7 @@ fn in_roman(app: &AppHandle, dir: &Path, settings: &Settings, record: &mut Meeti
     // at the plan's limit, or too slow. The run says Gemma stood in, and why.
     let mut stood_in = None;
     if settings.meeting_summary == MeetingSummarySource::ClaudePlan
+        && done < requests.len()
         && let Some(why) = failure.clone()
     {
         match GemmaWriter::new(app) {
@@ -1408,18 +1428,24 @@ fn in_roman(app: &AppHandle, dir: &Path, settings: &Settings, record: &mut Meeti
     }
 }
 
-/// Writes `requests`' turns in Roman letters with `writer`, in order, stopping at the first
-/// that fails: how many turns changed, how many requests were answered, and why it stopped.
+/// Writes `requests`' turns in Roman letters with `writer`, in order. A request whose reply is
+/// unusable leaves its turns as heard; any other failure, about the model itself, stops it. How many
+/// turns changed, how many requests are done with, and why it stopped or the first unusable reply.
 fn roman_pass(
     writer: &Writer,
     requests: &[Vec<usize>],
     turns: &mut [transcript::LabeledTurn],
 ) -> (usize, usize, Option<String>) {
-    let mut written = 0;
+    let (mut written, mut unusable) = (0, None);
     for (done, request) in requests.iter().enumerate() {
         let lines: Vec<&str> = request.iter().map(|&at| turns[at].text.as_str()).collect();
         let reply = match writer.ask(&roman::prompt(&lines)) {
             Ok(reply) => reply,
+            Err(why) if why.is_about_the_reply() => {
+                tracing::warn!(%why, turns = request.len(), "turns left as heard");
+                unusable.get_or_insert_with(|| why.to_string());
+                continue;
+            }
             Err(why) => return (written, done, Some(why.to_string())),
         };
         for (&at, rewrite) in request.iter().zip(roman::lines(&reply, request.len())) {
@@ -1429,7 +1455,7 @@ fn roman_pass(
             turns[at].text = settled;
         }
     }
-    (written, requests.len(), None)
+    (written, requests.len(), unusable)
 }
 
 /// The Summary stage, when `meeting_summary` names a writer; the record holds what it wrote and
@@ -2005,11 +2031,49 @@ struct Ran {
     stderr: Vec<u8>,
 }
 
+/// How long what `claude` wrote may take to arrive once it has exited. Its own output is in the
+/// pipe by then; past this, a program it left running still holds the pipe open.
+const LAST_OUTPUT_WAIT: Duration = Duration::from_secs(2);
+
+/// What a program writes to one pipe, read on a thread of its own.
+struct Output {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    ended: std::sync::mpsc::Receiver<()>,
+}
+
+impl Output {
+    fn read(pipe: Option<impl std::io::Read + Send + 'static>) -> Self {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let (done, ended) = std::sync::mpsc::channel();
+        let kept = Arc::clone(&bytes);
+        std::thread::spawn(move || {
+            let mut piece = [0; 8192];
+            if let Some(mut pipe) = pipe {
+                while let Ok(count @ 1..) = pipe.read(&mut piece) {
+                    kept.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .extend_from_slice(&piece[..count]);
+                }
+            }
+            let _ = done.send(());
+        });
+        Self { bytes, ended }
+    }
+
+    /// Everything written, waiting until `by` at most for the pipe to close.
+    fn take(self, by: Instant) -> Vec<u8> {
+        let _ = self
+            .ended
+            .recv_timeout(by.saturating_duration_since(Instant::now()));
+        std::mem::take(&mut *self.bytes.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
 /// Runs `call`, its input written and its output read on threads of their own, stopping it
 /// after `limit`: on Windows with every process it started (`claude.cmd` runs `node`), and so
 /// too when the app quits while it runs.
 fn run_within(mut call: ClaudeCall, limit: Duration) -> Result<Ran, SummaryError> {
-    use std::io::{Read, Write};
+    use std::io::Write;
     let mut tree = process_tree::Tree::spawn(&mut call.command).map_err(|error| {
         SummaryError::Failed(format!("Claude Code could not be started: {error}."))
     })?;
@@ -2017,22 +2081,14 @@ fn run_within(mut call: ClaudeCall, limit: Duration) -> Result<Ran, SummaryError
     let stdin = child.stdin.take();
     let input = std::mem::take(&mut call.input);
     // Dropping stdin when written closes it, so `claude` reads to its end.
-    let writer = std::thread::spawn(move || {
+    // Not waited for: it ends with the pipe.
+    std::thread::spawn(move || {
         if let Some(mut stdin) = stdin {
             let _ = stdin.write_all(input.as_bytes());
         }
     });
-    fn read_all(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
-            }
-            bytes
-        })
-    }
-    let stdout = read_all(child.stdout.take());
-    let stderr = read_all(child.stderr.take());
+    let stdout = Output::read(child.stdout.take());
+    let stderr = Output::read(child.stderr.take());
     let started = Instant::now();
     let status = loop {
         match tree.try_wait() {
@@ -2047,11 +2103,11 @@ fn run_within(mut call: ClaudeCall, limit: Duration) -> Result<Ran, SummaryError
             }
         }
     };
-    let _ = writer.join();
+    let by = Instant::now() + LAST_OUTPUT_WAIT;
     Ok(Ran {
         exited_ok: status.success(),
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
+        stdout: stdout.take(by),
+        stderr: stderr.take(by),
     })
 }
 
@@ -2139,13 +2195,10 @@ fn timed(run: MeetingStageRun, started: Instant) -> MeetingStageRun {
     }
 }
 
-/// A half as 16 kHz mono samples.
-pub(crate) fn read_half(path: &Path) -> Result<Vec<f32>, hound::Error> {
-    let mut reader = hound::WavReader::open(path)?;
-    reader
-        .samples::<i16>()
-        .map(|s| s.map(|s| f32::from(s) / 32_768.0))
-        .collect()
+/// A half as 16 kHz mono samples, 16-bit as its file has them: as floats, a three-hour call's two
+/// halves would take 1.4 GB rather than 0.7.
+pub(crate) fn read_half(path: &Path) -> Result<Vec<i16>, hound::Error> {
+    hound::WavReader::open(path)?.samples::<i16>().collect()
 }
 
 /// The record of the meeting `id`.
@@ -2585,6 +2638,27 @@ mod tests {
             Some("A. B.")
         );
         assert_eq!(notice(&[]), None);
+    }
+
+    /// A program `claude` left running keeps the output pipe open; the answer is used anyway.
+    #[cfg(unix)]
+    #[test]
+    fn a_claude_call_is_not_held_by_a_program_it_left_running() {
+        let mut command = std::process::Command::new("/bin/sh");
+        command
+            .args(["-c", "sleep 15 & echo answer"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let call = ClaudeCall {
+            command,
+            input: "the request".into(),
+        };
+        let started = Instant::now();
+        let ran = run_within(call, Duration::from_secs(30)).expect("it ran");
+        assert!(ran.exited_ok);
+        assert_eq!(ran.stdout, b"answer\n");
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

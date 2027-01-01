@@ -268,8 +268,8 @@ pub struct Stream(StreamKind);
 
 enum StreamKind {
     Streaming(OnlineDictation),
-    /// The audio so far, the language it is read in and the words listened for.
-    Whole(Vec<f32>, String, Hotwords),
+    /// The language the audio is read in and the words listened for.
+    Whole(String, Hotwords),
 }
 
 /// One dictation's audio going through a streaming model.
@@ -429,30 +429,22 @@ impl Recognizer {
 
     /// A new dictation stream; `language` is a model language code or `auto`, `scripts` what the
     /// text may be written in ([`scripts_for`]; empty for any), listening for `hotwords`. A whole
-    /// reader keeps the audio until [`Self::finish`].
+    /// reader is given the audio at [`Self::finish`].
     pub fn start(&self, language: &str, scripts: &str, hotwords: &Hotwords) -> Stream {
         match &self.engine {
             Engine::Streaming(s) => {
                 Stream(StreamKind::Streaming(s.start(language, scripts, hotwords)))
             }
-            Engine::Whole(_) => Stream(StreamKind::Whole(
-                Vec::new(),
-                language.to_owned(),
-                hotwords.clone(),
-            )),
+            Engine::Whole(_) => Stream(StreamKind::Whole(language.to_owned(), hotwords.clone())),
         }
     }
 
     /// Feeds 16 kHz mono samples and decodes what is ready; true when a chunk was decoded, so
-    /// the partial may have changed (never for a whole reader, which only keeps them).
+    /// the partial may have changed (never for a whole reader, which reads at the end).
     pub fn accept(&self, stream: &mut Stream, samples: &[f32]) -> bool {
         match (&self.engine, &mut stream.0) {
             (Engine::Streaming(s), StreamKind::Streaming(d)) => s.accept(d, samples),
-            (_, StreamKind::Whole(kept, ..)) => {
-                kept.extend_from_slice(samples);
-                false
-            }
-            (Engine::Whole(_), StreamKind::Streaming(_)) => false,
+            _ => false,
         }
     }
 
@@ -464,20 +456,35 @@ impl Recognizer {
         }
     }
 
-    /// Ends the stream and returns the whole text: a streaming model decodes its silent tail
+    /// Ends the stream and returns the whole text of `audio`, every sample it was fed: a streaming model decodes its silent tail
     /// (twice for audio that `ended_on_speech`), and a dictation it read as nothing, or in
     /// Detect as English in Devanagari, takes the text of a read as English; a whole reader
-    /// reads the audio kept, which can fail.
-    pub fn finish(&self, stream: Stream, ended_on_speech: bool) -> Heard {
+    /// reads `audio`, which can fail.
+    pub fn finish(&self, stream: Stream, audio: &[f32], ended_on_speech: bool) -> Heard {
         match (&self.engine, stream.0) {
             (Engine::Streaming(s), StreamKind::Streaming(d)) => Heard {
                 text: s.finish(d, ended_on_speech),
                 failed: None,
             },
-            (Engine::Whole(w), StreamKind::Whole(kept, language, hotwords)) => {
-                w.read(&kept, &language, &hotwords, whole::Purpose::Dictation)
+            (Engine::Whole(w), StreamKind::Whole(language, hotwords)) => {
+                w.read(audio, &language, &hotwords, whole::Purpose::Dictation)
             }
             _ => Heard::default(),
+        }
+    }
+
+    /// Whether a dictation may be read in stretches while it is spoken ([`Self::read_stretch`]): with
+    /// TinyASR, which reads one in a small part of its length.
+    pub fn reads_ahead(&self) -> bool {
+        matches!(&self.engine, Engine::Whole(whole) if whole.tiny().is_some())
+    }
+
+    /// One stretch of a dictation still being spoken, read as [`Self::finish`] reads the whole; empty
+    /// from a streaming model.
+    pub fn read_stretch(&self, samples: &[f32], language: &str, hotwords: &Hotwords) -> Heard {
+        match &self.engine {
+            Engine::Streaming(_) => Heard::default(),
+            Engine::Whole(w) => w.read(samples, language, hotwords, whole::Purpose::Stretch),
         }
     }
 

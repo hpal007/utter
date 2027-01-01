@@ -171,7 +171,7 @@ fn read(
         recognizer.accept(&mut stream, piece);
     }
     let finishing = Instant::now();
-    let text = recognizer.finish(stream, twice).text;
+    let text = recognizer.finish(stream, samples, twice).text;
     (text, finishing.elapsed().as_secs_f64())
 }
 

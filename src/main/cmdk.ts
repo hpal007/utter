@@ -14,6 +14,7 @@ import { ask } from "./ask";
 import { appMark, byHandMark } from "./app-icon";
 import { el, fill, icon, type Child } from "./el";
 import { clockAt, dayMonth } from "./meetings";
+import { isLeaving, leave, stay } from "./motion";
 
 /** A setting ⌘K can open: its Settings section, and the row's name and line. */
 export interface SettingEntry {
@@ -37,6 +38,8 @@ export interface Host {
   recording(): boolean;
   startMeeting(): void;
   stopMeeting(): void;
+  /** Opens the note pop-up, saying so if it does not open. */
+  addNote(): void;
   /** The settings ⌘K can open, as they show now. */
   settings(): Promise<SettingEntry[]>;
 }
@@ -260,7 +263,7 @@ export class CommandK {
   }
 
   get open(): boolean {
-    return !this.root.hidden;
+    return !this.root.hidden && !isLeaving(this.root);
   }
 
   show() {
@@ -270,6 +273,7 @@ export class CommandK {
     this.drawnFor = null;
     this.pending = false;
     this.at = 0;
+    stay(this.root);
     this.root.hidden = false;
     this.input.focus();
     this.local = [];
@@ -280,7 +284,7 @@ export class CommandK {
 
   close() {
     if (!this.open) return;
-    this.root.hidden = true;
+    leave(this.root, () => (this.root.hidden = true));
     window.clearTimeout(this.timer);
     this.asked++;
     if (this.before instanceof HTMLElement) this.before.focus();
@@ -351,7 +355,7 @@ export class CommandK {
       icon: ICONS.note,
       title: "Add to today's note",
       also: "write day notes",
-      run: () => void ask({ cmd: "note.open" }),
+      run: () => this.host.addNote(),
     });
     const found: Item[] = settings.map((entry) => ({
       group: "Settings",
